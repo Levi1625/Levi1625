@@ -54,6 +54,7 @@ Controle financeiro da casa. Respostas ao dono sempre em português, curtas e si
     - o que **passou**: sai dos outros itens;
     - gasto **sem item**: sai dos itens da mesma fonte, proporcional ao que falta (a regra única, `objTetos`);
     - **fonte** = conta, vale (VA/VR) ou **cada cartão à parte**. O que passa no cartão não come o que ainda pode no Pix. O que passou e não coube nos itens da mesma fonte aparece como "não coube".
+  - **Cada linha (item) do Guia é tocável**: mostra planejado, já saiu, ainda pode e cada gasto dela, com um seletor para trocar a linha na hora (`itemLancs`); "Sem item" também abre a lista. Lançamentos mostram "Viagem: linha" e a edição tem "Linha (item) da viagem/plano". Ao escrever, a fonte pesa na escolha da linha: gasto no vale vai para o item do vale (`itemDoObj`).
   - Escrever "reembolso … <nome da viagem>" liga a receita à viagem. "Recebi as férias" é o pagamento de férias e não liga.
   - **Voltei** (no Guia, depois do primeiro dia da viagem): termina os itens abertos. O que ainda podia não sai mais: some do calendário, e o topo mostra "Sobrou". **Reabrir a viagem** desfaz só esses itens. **Ver resultado** (planejado × gasto de cada item) fica no próprio Guia, também para quem só vê.
   - **Mês › Viagens e planos**: o número grande é o que sai **da conta** (o mesmo do calendário). O que sai do vale e o que vem na fatura aparecem ao lado ("e mais do vale R$ X"), para a viagem não parecer mais cara.

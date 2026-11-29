@@ -727,6 +727,26 @@ async function olhinho(b) {
   ok(!erros.length, `olhinho: sem erro na página${erros.length ? ' → ' + erros[0] : ''}`); await p.close();
 }
 
+// 3t) Linha da viagem: o gasto cai na linha certa (o vale vai para a comida do vale), cada linha mostra o que saiu nela e dá para trocar
+async function linhasViagem(b) {
+  const {p, erros} = await abrir(b, '2026-11-29');
+  await p.evaluate(async () => { await window.__T.S.db.doc('objetivos/obj-praia').set({nome:'Praia (28/11 a 05/12)', tipo:'viagem', alvo:'2026-12', status:'ativo', passos:[], movs:[],
+    itens:[{id:'p1', cat:'Almoço e janta fora (parte do vale)', prev:600, meio:'va'}, {id:'p2', cat:'Almoço e janta fora (complemento no Pix)', prev:300}, {id:'p3', cat:'Gasolina', prev:400}]}); });
+  await p.waitForTimeout(400);
+  const l = await p.evaluate(async () => { const T = window.__T; window.__AI = {acao:'lancar', itens:[{tipo:'despesa', valor:45, desc:'Almoço', cat:'Restaurantes e lanches', data:T.hoje(), meio:'va'}]};
+    await T.lancarTexto('almoço 45 praia no vale'); await new Promise(r => setTimeout(r, 400)); const x = T.S.lanc.find(y => y.desc === 'Almoço' && y.objId === 'obj-praia'); return x ? x.objItem : null; });
+  ok(l === 'p1', `almoço no vale cai na linha "parte do vale", não no complemento do Pix (${l})`);
+  await p.evaluate(() => { const b = document.createElement('button'); b.dataset.a = 'objGuia'; b.dataset.id = 'obj-praia'; document.body.appendChild(b); b.click(); b.remove(); }); await p.waitForTimeout(300);
+  await p.click('#sheet .gi-toca[data-i="p1"]'); await p.waitForTimeout(300);
+  const f = await p.evaluate(() => document.querySelector('#sheet').innerText.replace(/\s+/g, ' '));
+  ok(/Já saiu R\$\s*45/.test(f) && /Ainda pode R\$\s*555/.test(f) && /Almoço/.test(f), `tocar na linha mostra o que saiu nela e quanto ainda pode (${f.slice(0, 120)})`);
+  await p.selectOption('#sheet select[data-mv]', 'p2'); await p.waitForTimeout(600);
+  const r = await p.evaluate(() => { const T = window.__T, o = T.S.objs.find(x => x.id === 'obj-praia'), TT = T.objTetos(o); return {item:T.S.lanc.find(y => y.desc === 'Almoço' && y.objId === 'obj-praia').objItem, p1:TT.p1.gasto, p2:TT.p2.gasto}; });
+  ok(r.item === 'p2' && r.p1 === 0 && r.p2 === 45, 'trocar a linha do gasto na hora muda o "já saiu" de cada linha');
+  await ir(p, '#extrato'); ok(/Praia: Almoço e janta fora/.test(await p.evaluate(() => document.querySelector('main').innerText)), 'Lançamentos mostram a linha da viagem de cada gasto');
+  ok(!erros.length, `linhas da viagem: sem erro na página${erros.length ? ' → ' + erros[0] : ''}`); await p.close();
+}
+
 // 4) Datas escritas no chat
 async function datasChat(b) {
   const {p, erros} = await abrir(b, '2026-11-22', 1500);
@@ -954,6 +974,7 @@ async function telas(b) {
     secao('Viagem no Mês, uma semana antes, Ajuda e resultado'); await viagemAvisos(b);
     secao('Trocar minha senha'); await trocarSenha(b);
     secao('Olhinho esconde os valores'); await olhinho(b);
+    secao('Linha da viagem de cada gasto'); await linhasViagem(b);
     secao('Datas no chat'); await datasChat(b);
     secao('Reserva do carro'); await reserva(b);
     secao('Mudar valor no mês seguinte'); await mudarMes(b);

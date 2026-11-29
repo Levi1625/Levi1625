@@ -6,7 +6,7 @@
 <link rel="icon" href="icon-192.png"><link rel="apple-touch-icon" href="icon-180.png">
 <meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Bolso em Dia"><meta name="apple-mobile-web-app-status-bar-style" content="default">
-<script>window.__versao = '25/11 11:21';</script>
+<script>window.__versao = '29/11 20:53';</script>
 <style>*,*::before,*::after{box-sizing:border-box}html,body{margin:0;padding:0}</style>
 <script src="shim.js"></script>
 </head><body>
@@ -114,7 +114,7 @@ main{min-width:0;padding-block:18px 120px;max-width:1180px;width:100%;margin-inl
 .onb-barra{display:flex;gap:6px;margin:0 0 14px}.onb-barra i{flex:1;height:5px;border-radius:3px;background:var(--surface-2)}.onb-barra i.on{background:var(--accent)}
 .onb-op{display:flex;flex-direction:column;gap:8px}.onb-op>.chk{align-items:flex-start;padding:10px 12px;border:1.5px solid var(--line);border-radius:12px;cursor:pointer}.onb-op>.chk input{margin-top:2px;flex:none}.onb-op>.chk span{display:flex;flex-direction:column;gap:2px}.onb-op>.chk small{color:var(--muted);font-size:.8rem}.onb-op>.chk:has(input:checked){border-color:var(--accent);background:var(--surface-2)}.onb-op:has(input[value="sobra"]:checked) .onb-gv{display:none}
 .vg{background:var(--surface-2);border-radius:16px;padding:12px}.vg3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}.vg3>div{background:var(--surface);border-radius:12px;padding:8px 10px;min-width:0}.vg3 small{display:block;font-size:.72rem;color:var(--muted)}.vg3 b{font-size:1.02rem}.vg-l{gap:8px;padding:7px 0 0;margin-top:7px;border-top:1px solid var(--line);align-items:flex-start}
-.gi-v{text-align:right;white-space:nowrap;flex:none}.gi-v small{display:block;font-size:.7rem;color:var(--muted)}
+.gi-v{text-align:right;white-space:nowrap;flex:none}.gi-toca{cursor:pointer}.gi-toca:focus-visible{outline:2px solid var(--accent);outline-offset:2px}.gi-v small{display:block;font-size:.7rem;color:var(--muted)}
 .onb-chips button{min-height:36px;padding:0 12px;font-size:.88rem;border-radius:10px}
 .onb-lista{display:flex;flex-direction:column;margin:12px 0 0;border-top:1px solid var(--line)}.onb-lista .row{gap:10px;align-items:center;padding:7px 0;border-bottom:1px solid var(--line)}.onb-lista .tx{flex:1;min-width:0;display:flex;flex-direction:column}.onb-lista .tx small{color:var(--muted);font-size:.78rem}.onb-lista .ib-sp{width:34px;flex:none}
 .tc-l{display:flex;align-items:center;gap:10px;padding:6px 0;border-top:1px solid var(--line)}.tc-l>span{flex:1;min-width:0}.tc-l input{width:120px;flex:none;border:1px solid var(--line);background:var(--surface);border-radius:10px;padding:8px 10px;font-size:16px;text-align:right;color:var(--ink)}
@@ -931,7 +931,7 @@ function lancRow(l) {
   const [bg, fg] = catColor(l.cat, l.tipo);
   const meio = l.cartaoId ? (cartao(l.cartaoId)?.nome || 'Cartão') : (MEIOS[l.meio] || '');
   const quem = l.por && Object.keys(S.nomes).length > 1 ? (S.nomes[l.por] || '').split(' ')[0] : '';
-  const extra = [l.cat, meio, l.nparc > 1 ? `${l.parc}/${l.nparc}` : '', isFixo(l) ? 'fixo' : '', l.objId ? (S.objs.find(o => o.id === l.objId)?.nome || '') : '', quem].filter(Boolean).join(' · ');
+  const extra = [l.cat, meio, l.nparc > 1 ? `${l.parc}/${l.nparc}` : '', isFixo(l) ? 'fixo' : '', l.objId ? (() => { const o = S.objs.find(x => x.id === l.objId); if (!o) return ''; const it = (o.itens || []).find(x => x.id === l.objItem); return `${nomeObj(o)}: ${it ? String(it.cat).replace(/\s*\(.*\)\s*$/, '') : 'sem item'}`; })() : '', quem].filter(Boolean).join(' · ');
   return `<button class="li" data-a="editLanc" data-id="${l.id}">${catIco(l.cat, l.tipo)}<span class="tx"><span class="t1">${esc(l.desc)}${l.revisar ? ' <span class="pill warn" style="font-size:.7rem">revisar</span>' : ''}${l.data && l.data > hoje() && !l.cartaoId ? ` <span class="pill" style="font-size:.7rem">agendado ${dCurto(l.data)}</span>` : ''}</span><span class="t2">${esc(extra)}</span></span><span class="am ${l.tipo === 'receita' ? 'pos' : ''}">${l.tipo === 'receita' ? '+' : '−'} ${brl(l.valor)}</span></button>`;
 }
 function niceMax(v) {
@@ -3421,7 +3421,7 @@ function formLanc(l = {}, opts = {}) {
     ${edit ? '' : `<label class="fld" id="w-parc"><span>Parcelas</span><input id="l-parc" name="nparc" type="number" min="1" max="48" value="${+l.nparc || 1}"></label>`}</div>
     <p class="hint" id="l-hint"></p>${grupoInfo}
     ${edit ? '' : `<label class="chk"><input id="l-fixo" type="checkbox" name="fixo"> Repetir todo mês (conta fixa)</label>`}
-    ${objsAtivos.length ? `<div class="f2"><label class="fld"><span>Objetivo (opcional)</span><select id="l-obj" name="objId"><option value="">Nenhum</option>${objsAtivos.map(o => opt(o.id, o.nome, l.objId === o.id)).join('')}</select></label><label class="fld" id="w-item"><span>Item do objetivo</span><select id="l-item" name="objItem"></select></label></div>` : ''}
+    ${objsAtivos.length ? `<div class="f2"><label class="fld"><span>Objetivo (opcional)</span><select id="l-obj" name="objId"><option value="">Nenhum</option>${objsAtivos.map(o => opt(o.id, o.nome, l.objId === o.id)).join('')}</select></label><label class="fld" id="w-item"><span>Linha (item) da viagem/plano</span><select id="l-item" name="objItem"></select></label></div>` : ''}
     <label class="fld"><span>Observação</span><input id="l-obs" name="obs" value="${esc(l.obs || '')}"></label>
     <div class="form-actions"><button class="btn pri" type="submit">${edit ? 'Salvar alterações' : 'Lançar'}</button>${edit ? `<button class="btn dang" type="button" data-a="delLanc" data-id="${l.id}">Excluir</button>${l.grupo ? `<button class="btn dang" type="button" data-a="delGrupo" data-g="${l.grupo}">Excluir todas as parcelas</button>` : ''}` : ''}</div>
   </form>`, sh => {
@@ -3567,7 +3567,9 @@ function itemDoObj(o, it, txt) {
   let best = null, bs = 0;
   (o.itens || []).forEach(x => { const ws = norm(x.cat).split(/[^a-z0-9]+/).filter(w => w.length > 3 && !['viagem', 'para', 'pessoas', 'fora', 'casa', 'parte'].includes(w));
     let sc = 0; ws.forEach(w => { if (nd.includes(w.slice(0, 5))) sc += 3; else if (nc.includes(w.slice(0, 5))) sc += 1; });
-    if (sc && (x.meio || '') === meio) sc += 1;
+    // de onde saiu manda no desempate: almoço no vale vai para o item de comida do vale, não para o "complemento no Pix"
+    const fx = (x.meio === 'va' || x.meio === 'vr') ? 'vale' : /^cc:/.test(x.meio || '') ? 'cc' : 'conta', fl = (meio === 'va' || meio === 'vr') ? 'vale' : /^cc:/.test(meio) ? 'cc' : 'conta';
+    if (sc && (x.meio || '') === meio) sc += 3; else if (sc && fx === fl) sc += 2; else if (sc && (fx === 'vale') !== (fl === 'vale')) sc -= 2;
     if (sc > bs) { bs = sc; best = x; } });
   return best;
 }
@@ -4205,7 +4207,7 @@ document.addEventListener('submit', e => { const f = e.target; const h = F[f.dat
 // Papéis: o dono manda em tudo; "edita" lança e corrige; "ve" só vê e pergunta para a IA.
 const papel = () => (window.__casa && window.__casa.papel) ? window.__casa.papel() : 'dono';
 const soVer = () => papel() === 've', ehDono = () => papel() === 'dono';
-const OK_VER = new Set(["trocarCasa", "pinToggle", "pinNao", "sairOutros", "trocarSenha", "verLembrete", "extVer", "contasPagos", "prevCat", "objGuia", "irEmp", "verFatura", "contasAba", "calMes", "calDia", "tema", "avisoDet", "abrirGuardado", "instalarApp", "instalarDepois", "menu", "closeSheet", "objGuia", "objRes", "catDet", "lugDet", "fTipo", "mes", "mesHoje", "irMes", "irMesProj", "projIr", "projIr2", "projTabelas", "porDiaDet", "projMes", "ano", "toggleMore", "verHistorico", "perguntaPronta", "mic", "sair", "olho", "iaGastos", "aiDicas"]);
+const OK_VER = new Set(["trocarCasa", "pinToggle", "pinNao", "sairOutros", "trocarSenha", "verLembrete", "extVer", "contasPagos", "prevCat", "objGuia", "itemLancs", "irEmp", "verFatura", "contasAba", "calMes", "calDia", "tema", "avisoDet", "abrirGuardado", "instalarApp", "instalarDepois", "menu", "closeSheet", "objGuia", "objRes", "catDet", "lugDet", "fTipo", "mes", "mesHoje", "irMes", "irMesProj", "projIr", "projIr2", "projTabelas", "porDiaDet", "projMes", "ano", "toggleMore", "verHistorico", "perguntaPronta", "mic", "sair", "olho", "iaGastos", "aiDicas"]);
 const AVISO_VER = 'Seu acesso é só para ver e perguntar. Para lançar ou mudar algo, peça para o dono do controle.';
 A.closeSheet = () => closeSheet();
 A.mes = el => { S.mes = addM(S.mes, +el.dataset.d); render(); };
@@ -4603,6 +4605,19 @@ function objResumo(o) {
     semItem:G.filter(l => l.tipo !== 'receita' && !(l.objItem && ids.has(l.objItem))),
     entradas:G.filter(l => l.tipo === 'receita')};
 }
+// O que saiu em cada linha da viagem: planejado, já saiu, ainda pode e cada gasto, com a troca de linha na hora
+function itemLancsHTML(o, iid) {
+  const its = o.itens || [], ids = new Set(its.map(it => it.id)), it = its.find(x => x.id === iid), TT = objTetos(o), t = it ? TT[it.id] : null;
+  const ls = objLancs(o).filter(l => iid ? l.objItem === iid : !(l.objItem && ids.has(l.objItem))).sort((a, b) => String(b.data || '').localeCompare(String(a.data || '')));
+  const opts = l => `<option value="">Sem item</option>${its.map(x => `<option value="${x.id}"${x.id === l.objItem ? ' selected' : ''}>${esc(String(x.cat))}</option>`).join('')}`;
+  const topo = it && t ? `<div class="vg3" style="margin-bottom:10px"><div><small>Planejado</small><b class="num">${brl0(t.prev + (t.entrou || 0))}</b></div><div><small>Já saiu</small><b class="num">${brl0(t.gasto)}</b></div><div><small>${t.estourou > 0.5 ? 'Passou' : 'Ainda pode'}</small><b class="num ${t.estourou > 0.5 ? 'neg' : 'pos'}">${brl0(t.estourou > 0.5 ? t.estourou : Math.max(0, t.teto - t.gasto))}</b></div></div>${Math.abs(t.teto - t.prev - (t.entrou || 0)) > 0.5 && !t.estourou ? `<p class="small muted" style="margin:-4px 0 8px">Teto ajustado para ${brl0(t.teto)} pela regra (sobras ou excesso de outros itens).</p>` : ''}${it.meio || it.quando ? `<p class="small" style="margin:0 0 8px"><span class="pill">${esc(meioNome(it.meio))}</span>${it.quando ? ` 🗓 ${esc(it.quando)}` : ''}</p>` : ''}` : `<p class="small" style="margin-top:0">Gastos da viagem sem item: escolha a linha de cada um para o "ainda pode" de cada item ficar certo.</p>`;
+  return topo + (ls.length ? `<div class="list">${ls.map(l => `<div class="ri" style="flex-wrap:wrap;gap:6px 10px"><span class="tx" style="flex:1;min-width:140px" data-a="editLanc" data-id="${l.id}" role="button" tabindex="0"><span class="t1">${esc(l.desc || 'gasto')}${l.tipo === 'receita' ? ' <span class="pill ok">entrou</span>' : ''}</span><span class="t2">${l.data ? dCurto(l.data) : ''} · ${esc(MEIOS[l.meio] || (l.cartaoId ? 'crédito' : l.meio || ''))} · toque para editar</span></span><b class="num${l.tipo === 'receita' ? ' pos' : ''}">${l.tipo === 'receita' ? '+ ' : ''}${brl(+l.valor || 0)}</b>${soVer() ? '' : `<label class="small" style="flex-basis:100%;display:flex;gap:6px;align-items:center">Linha: <select data-mv="${l.id}" aria-label="Linha da viagem de ${esc(l.desc || 'gasto')}" style="flex:1;min-width:0;border:1px solid var(--line);background:var(--surface);border-radius:8px;padding:5px 8px;font-size:.85rem;color:var(--ink)">${opts(l)}</select></label>`}</div>`).join('')}</div>` : '<p class="muted small">Nada lançado nesta linha ainda.</p>')
+    + `<div class="form-actions" style="margin-top:12px">${soVer() ? '' : `<button class="btn pri" data-a="gastoObj" data-id="${o.id}">Lançar gasto</button>`}<button class="btn" data-a="objGuia" data-id="${o.id}">Voltar ao Guia</button></div>`;
+}
+A.itemLancs = el => { const o = S.objs.find(x => x.id === el.dataset.o); if (!o) return; const iid = el.dataset.i || '', it = (o.itens || []).find(x => x.id === iid);
+  openSheet(it ? String(it.cat) : 'Gastos sem item', itemLancsHTML(o, iid), sh => sh.querySelectorAll('select[data-mv]').forEach(s => s.addEventListener('change', async () => {
+    const l = S.lanc.find(x => x.id === s.dataset.mv); if (!l) return; const n = {...strip(l)}; if (s.value) n.objItem = s.value; else delete n.objItem;
+    try { await put(COLS.lanc, l.id, n); const it2 = (o.itens || []).find(x => x.id === s.value); toast(`${l.desc || 'Gasto'} agora conta em ${it2 ? String(it2.cat).replace(/\s*\(.*\)\s*$/, '') : '"sem item"'}`); setTimeout(() => { const o2 = S.objs.find(x => x.id === o.id); if (o2) A.itemLancs({dataset:{o:o2.id, i:iid}}); }, 250); } catch (_) {} }))); };
 A.fecharItem = async el => { const o = S.objs.find(x => x.id === el.dataset.o); if (!o) return; const itens = (o.itens || []).map(it => it.id === el.dataset.i ? {...it, fechado:!it.fechado} : it); try { await put(COLS.objs, o.id, {...strip(o), itens}); toast(itens.find(x => x.id === el.dataset.i).fechado ? 'Item terminado: a sobra foi para os outros itens' : 'Item reaberto'); setTimeout(() => openSheet(o.nome, objGuiaHTML(S.objs.find(x => x.id === o.id) || o)), 250); } catch (_) {} };
 function objGuiaHTML(o) {
   const T = hoje(), its = o.itens || [], R = objResumo(o), TT = R.TT, ro = soVer();
@@ -4616,18 +4631,18 @@ function objGuiaHTML(o) {
     ${R.menos.length && !R.voltou ? L(`<b>Ficou a menos</b> (${R.menos.map(x => curto(x.it)).join(', ')}): foi para os outros itens`, brl0(sum(R.menos, x => x.v))) : ''}
     ${R.naoCoube > 0.5 ? L('<b>Passou e não coube nos outros itens da mesma fonte</b>: a viagem fica mais cara que o planejado', brl0(R.naoCoube), 'neg') : ''}
     ${R.passou.length ? L(`<b>Passou do planejado</b> (${R.passou.map(x => curto(x.it)).join(', ')}): saiu dos outros itens`, brl0(sum(R.passou, x => x.v)), 'neg') : ''}
-    ${R.semItem.length ? L(`<b>Sem item</b> (${R.semItem.map(l => esc(l.desc || 'gasto')).slice(0, 3).join(', ')}${R.semItem.length > 3 ? '…' : ''}): saiu dos itens, proporcional ao que faltava. Para escolher o item, toque no gasto em Lançamentos.`, brl0(sum(R.semItem))) : ''}
+    ${R.semItem.length ? `<div data-a="itemLancs" data-o="${o.id}" data-i="" role="button" tabindex="0" style="cursor:pointer">${L(`<b>Sem item</b> (${R.semItem.map(l => esc(l.desc || 'gasto')).slice(0, 3).join(', ')}${R.semItem.length > 3 ? '…' : ''}): saiu dos itens, proporcional ao que faltava. <u>Toque para escolher o item de cada um.</u>`, brl0(sum(R.semItem)))}</div>` : ''}
     <div class="row" style="gap:6px;margin-top:10px;flex-wrap:wrap">${ro || o.status === 'concluido' ? '' : `<button class="btn sm pri" data-a="gastoObj" data-id="${o.id}">Lançar gasto</button><button class="btn sm" data-a="entrouObj" data-id="${o.id}">Lançar o que entrou</button>${ehViagem(o) && !R.voltou && T >= diasViagem(o).per[0] ? `<button class="btn sm" data-a="voltei" data-id="${o.id}">Voltei</button>` : ''}`}<button class="btn sm" data-a="objRes" data-id="${o.id}">Ver resultado</button></div></section>`;
   const itemHTML = it => { const t = TT[it.id] || {teto:+it.prev || 0, gasto:0, ajuste:0, entrou:0}, g = t.gasto, resta = r2(t.teto - g), passou = t.estourou > 0.5;
     const dir = passou ? `<span class="gi-v"><small>passou</small><b class="num neg">${brl0(t.estourou)}</b></span>` : t.fechado ? '<span class="pill ok">terminado</span>' : `<span class="gi-v"><small>ainda pode</small><b class="num ${resta < 0.5 ? '' : 'pos'}">${brl0(Math.max(0, resta))}</b></span>`;
     const nota = passou ? 'o excesso saiu dos outros itens' : t.sobrou ? `sobraram ${brl0(t.sobrou)} para os outros` : t.ajuste < -0.5 ? `${brl0(-t.ajuste)} foram cobrir outros itens` : t.ajuste > 0.5 ? `recebeu ${brl0(t.ajuste)} de sobras` : '';
-    return `<div class="gi"><div class="row" style="justify-content:space-between;gap:10px;align-items:flex-start;flex-wrap:nowrap"><b style="min-width:0;flex:1">${esc(it.cat)}</b>${dir}</div>
+    return `<div class="gi gi-toca" data-a="itemLancs" data-o="${o.id}" data-i="${it.id}" role="button" tabindex="0"><div class="row" style="justify-content:space-between;gap:10px;align-items:flex-start;flex-wrap:nowrap"><b style="min-width:0;flex:1">${esc(it.cat)} <span class="muted" style="font-weight:400">›</span></b>${dir}</div>
       <div class="small muted">planejado ${brl0(it.prev)}${t.entrou > 0.5 ? ` + ${brl0(t.entrou)} que entrou` : ''} · já saiu ${brl0(g)}${nota ? ` · ${nota}` : ''}</div>
       <div class="small"><span class="pill">${esc(meioNome(it.meio))}</span>${it.quando ? ` <span>🗓 ${esc(it.quando)}</span>` : ''}</div>${it.onde ? `<div class="small muted">${esc(it.onde)}</div>` : ''}
       ${o.status !== 'concluido' && !ro && (g || it.fechado) && !passou ? `<div><button class="lnk small" data-a="fecharItem" data-o="${o.id}" data-i="${it.id}">${it.fechado ? 'Reabrir item' : 'Terminei este item'}</button></div>` : ''}</div>`; };
   return `${painel}
     <h3 style="margin-top:14px">Cada item: quanto ainda pode</h3>
-    <p class="small muted" style="margin-top:6px">Passou num item? O excesso sai dos outros itens da mesma fonte (vale com vale, conta com conta), proporcional ao que falta em cada um. Gastou menos e não vai usar o resto? Toque em <b>Terminei este item</b>: a sobra vai para os outros. Ao lançar, diga o item (ex.: <i>almoço 45 alimentação férias</i>).</p>
+    <p class="small muted" style="margin-top:6px"><b>Toque num item</b> para ver o que já saiu nele e trocar o item de um gasto lançado errado. Passou num item? O excesso sai dos outros itens da mesma fonte (vale com vale, conta com conta), proporcional ao que falta em cada um. Gastou menos e não vai usar o resto? Toque em <b>Terminei este item</b>: a sobra vai para os outros. Ao lançar, diga o item (ex.: <i>almoço 45 alimentação férias</i>).</p>
     <div class="gitens">${its.map(itemHTML).join('')}</div>
     ${passosDe(o).length ? `<h3 style="margin-top:16px">Agenda (vira lembrete no dia)</h3><div class="agenda">${passosDe(o).map(a => `<div class="ag ${a.d < T ? 'passou' : ''}"><b class="dt">${dLabel(a.d)}</b><span>${esc(a.t)}</span></div>`).join('')}</div>` : ''}
     ${o.guia ? `<div class="guia" style="margin-top:6px">${guiaHTML(o.guia)}</div>` : ''}
