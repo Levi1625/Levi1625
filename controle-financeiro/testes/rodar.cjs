@@ -747,6 +747,19 @@ async function linhasViagem(b) {
   ok(!erros.length, `linhas da viagem: sem erro na página${erros.length ? ' → ' + erros[0] : ''}`); await p.close();
 }
 
+// 3u) Nenhum mês fica negativo tendo guardado: a reserva formada antes cobre o mês que fica abaixo na conta
+async function guardadoCobre(b) {
+  const {p, erros} = await abrir(b, '2026-11-22');
+  const r = await p.evaluate(async () => { const T = window.__T, S = T.S;
+    await S.db.doc('objetivos/obj-emerg').set({nome:'Reserva de emergência', tipo:'reserva', alvo:'2027-03', status:'ativo', passos:[], movs:[], itens:[{id:'e1', cat:'Reserva', prev:8000}]});
+    await T.criarLanc({tipo:'despesa', valor:20000, desc:'Reforma', cat:'Moradia', data:'2027-07-15', meio:'pix', nparc:1}); await new Promise(r => setTimeout(r, 500));
+    const f = T.fluxo(), neg = f.find(x => x.livre < -0.5); return {neg:neg && neg.m, livre:neg && Math.round(neg.livre), cb:neg ? T.cobreGuardado(neg.m) : null}; });
+  ok(r.neg && r.cb && r.cb.nomes.includes('Reserva de emergência') && r.cb.v >= 1, `mês abaixo na conta usa a reserva formada antes (${r.neg}: ${r.livre}; cobre ${r.cb && Math.round(r.cb.v)} de ${r.cb && r.cb.nomes.join(', ')})`);
+  await ir(p, '#planos'); const t = await p.evaluate(() => document.querySelector('main').innerText.replace(/\s+/g, ' '));
+  ok(r.cb && r.cb.tudo ? (/o guardado cobre/.test(t) && !/Falta tirando tudo/.test(t)) : /mesmo tirando R\$/.test(t), `Ano diz que o guardado cobre, não "falta" (${(t.match(/[^.]*guardado cobre[^.]*\./) || [''])[0].slice(0, 120)})`);
+  ok(!erros.length, `guardado cobre: sem erro na página${erros.length ? ' → ' + erros[0] : ''}`); await p.close();
+}
+
 // 4) Datas escritas no chat
 async function datasChat(b) {
   const {p, erros} = await abrir(b, '2026-11-22', 1500);
@@ -975,6 +988,7 @@ async function telas(b) {
     secao('Trocar minha senha'); await trocarSenha(b);
     secao('Olhinho esconde os valores'); await olhinho(b);
     secao('Linha da viagem de cada gasto'); await linhasViagem(b);
+    secao('Guardado cobre mês negativo'); await guardadoCobre(b);
     secao('Datas no chat'); await datasChat(b);
     secao('Reserva do carro'); await reserva(b);
     secao('Mudar valor no mês seguinte'); await mudarMes(b);

@@ -6,7 +6,7 @@
 <link rel="icon" href="icon-192.png"><link rel="apple-touch-icon" href="icon-180.png">
 <meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Bolso em Dia"><meta name="apple-mobile-web-app-status-bar-style" content="default">
-<script>window.__versao = '29/11 20:53';</script>
+<script>window.__versao = '29/11 21:02';</script>
 <style>*,*::before,*::after{box-sizing:border-box}html,body{margin:0;padding:0}</style>
 <script src="shim.js"></script>
 </head><body>
@@ -1122,7 +1122,7 @@ function vHoje() {
       // uma frase só: a mais urgente (a conta não fechar antes do salário; o próximo aperto; o ano faltando)
       const frase = pj.livre1 != null && pj.livre1 < 0 ? `<span class="fim neg">Até ${dCurto(pj.P1)} a conta não fecha: faltam ${brl0(-pj.livre1)}. Veja em Mês o que dá para adiar.</span>`
         : ap ? `<span class="fim warn">${apertoTxt(ap)}</span>`
-        : lv < -0.5 ? `<span class="fim neg">Falta tirando tudo: <span class="nw">${brl0(-lv)}</span> em ${ymLabel(pg.pior)}. Diminua o projetado ou um plano (veja em Ano).</span>`
+        : lv < -0.5 ? (() => { const cb = cobreGuardado(pg.pior); return cb && cb.tudo ? `<span class="fim warn">Em ${ymLabel(pg.pior)} a conta fica ${brl0(-lv)} abaixo: o guardado cobre (${esc(eJunta(cb.nomes))}). Veja em Ano.</span>` : `<span class="fim neg">Falta tirando tudo: <span class="nw">${brl0(-lv - (cb ? cb.v : 0))}</span> em ${ymLabel(pg.pior)}${cb ? ', mesmo usando o guardado' : ''}. Diminua o projetado ou um plano (veja em Ano).</span>`; })()
         : pg.limCaixa ? `<span class="fim warn">Até o dinheiro cair (${dCurto(pj.P1)}), a conta aguenta ${brl0(pg.porDiaCaixa)} por dia.</span>` : '';
       linhas = frase + `<div class="row" style="gap:6px 18px;flex-wrap:wrap"><button class="lk" data-a="porDiaDet">Como calculei</button><button class="lk" data-a="saldoEdit">Na conta hoje: ${brl0(sh)} · conferir com o banco</button></div>`; }
     else top = `<div class="ring">${anelHTML(0)}<div class="in"><b class="num">${brl0(sh)}</b><small>na conta</small></div></div><div class="hero-r"><small>Falta o salário e as contas fixas</small><span style="font-size:.86rem;opacity:.85">para eu dizer quanto pode gastar por dia</span>${soVer() ? '' : '<button class="lk" data-a="onb" data-p="2">Responder (3 minutos)</button>'}</div>`;
@@ -1229,7 +1229,7 @@ A.projManter = el => mudarProj(el.dataset.c, el.dataset.m, r2(+el.dataset.v), 'm
 // O "próximo aperto" já está no topo e guardar para os planos fica em Planos.
 function avisosHoje(m) {
   const cr = credStatus(), ord = {bad:0, warn:1, info:2, good:3}, ap = (podeGastar() || {}).aperto;
-  const avPlano = fluxo().filter(x => x.livre < 0 && x.m !== m).slice(0, 2).map(x => ({t:'bad', h:`<b>${ymLong(x.m)}: vai faltar ${brl0(-x.livre)}.</b>${coberturaHTML(planoCobertura(x.m), true)}`, btn:`<button class="btn" data-a="projIr2" data-m="${x.m}">Ver o mês</button>`}));
+  const avPlano = fluxo().filter(x => x.livre < 0 && x.m !== m).slice(0, 2).map(x => { const cb = cobreGuardado(x.m); return cb && cb.tudo ? {t:'warn', h:`<b>${ymLong(x.m)}: a conta fica ${brl0(-x.livre)} abaixo, e o guardado cobre.</b>${coberturaHTML(planoCobertura(x.m), true)}`, btn:`<button class="btn" data-a="projIr2" data-m="${x.m}">Ver o mês</button>`} : ({t:'bad', h:`<b>${ymLong(x.m)}: vai faltar ${brl0(-x.livre)}.</b>${coberturaHTML(planoCobertura(x.m), true)}`, btn:`<button class="btn" data-a="projIr2" data-m="${x.m}">Ver o mês</button>`}); });
   return [...alertasMes(m).filter(a => !a.k && !a.est && (a.t === 'bad' || a.t === 'warn') && !(a.ap && ap)), ...avPlano, ...(cr && cr.baixo ? [{t:'bad', h:`<b>O crédito da IA está acabando:</b> restam ~${usd2(cr.resta)}. Sem crédito, o app segue pelas regras grátis.`, btn:`${botaoCredito(true)}<button class="btn" data-a="iaAddCred">Já coloquei</button>`}] : []), ...alertasVale()]
     .map((a, i) => ({...a, i})).sort((a, b) => ord[a.t] - ord[b.t] || a.i - b.i);
 }
@@ -2136,6 +2136,9 @@ function sincPlanoMes() {
     saveCfg({planoMesTxt:novo}).catch(() => {});
   }, 4000);
 }
+// Mês negativo na conta, mas com dinheiro guardado: quanto o guardado cobre e de onde sai. Nenhum mês fica negativo tendo guardado.
+function cobreGuardado(m) { const pc = planoCobertura(m); if (!pc) return null; const x = fluxo().find(f => f.m === m), falta = Math.max(0, -x.livre), ps = pc.passos.filter(p => p.tipo === 'guardado'), v = r2(sum(ps, p => p.v));
+  return v >= 1 ? {v, falta, tudo:v >= falta - 0.5, nomes:[...new Set(ps.map(p => String(p.nome).replace(/\s*\(.*\)\s*$/, '')))]} : null; }
 function planoCobertura(m) {
   const fut = fluxo(), i = fut.findIndex(x => x.m === m), x = fut[i]; if (!x) return null;
   const falta = Math.max(0, -x.livre); if (falta < 1) return null;
@@ -2143,7 +2146,10 @@ function planoCobertura(m) {
   const [y, mo] = m.split('-').map(Number), ate = `${m}-01`;
   // 1) reservas e guardados que não são para este mês (primeiro reserva, depois o objetivo mais distante)
   const fontes = [...S.inv.filter(v => saldoInv(v) > 1).map(v => ({nome:v.nome || v.tipo, v:saldoInv(v), prio:/reserva|emerg|poupan|remunerad|caixinha/i.test((v.tipo || '') + ' ' + (v.nome || '')) ? 0 : 2, alvo:'9999'})),
-    ...objsAtivos().filter(o => objGuardado(o) > 1 && (!o.alvo || o.alvo > m) && !(sobraCx() && o === objSobras())).map(o => ({nome:o.nome, v:objGuardado(o), prio:1, alvo:o.alvo || '9999', obj:o}))]
+    ...(() => { const GM = guardadoMesAMes(), lm = GM.out.find(l => l.m === addM(m, -1)) || GM.out.find(l => l.m === m);
+      // o que estará guardado no mês (a reserva de emergência formada antes cobre); reserva que paga uma conta fixa e plano deste mês não entram
+      return objsAtivos().filter(o => !(sobraCx() && o === objSobras()) && !(tipoCx(o) === 'reserva' && fixoPagoPor(o)) && (tipoCx(o) === 'emergencia' || !o.alvo || o.alvo > m))
+        .map(o => ({nome:o.nome, v:Math.max(objGuardado(o), lm ? lm.cx[o.id] || 0 : 0), prio:tipoCx(o) === 'emergencia' ? 0 : 1, alvo:o.alvo || '9999', obj:o})).filter(f => f.v > 1); })()]
     .sort((a, b) => a.prio - b.prio || b.alvo.localeCompare(a.alvo));
   fontes.forEach(f => { if (resta < 1) return; const v = Math.min(resta, f.v), d0 = f.obj ? (f.obj.movs || []).filter(mv => +mv.v > 0).map(mv => mv.d).sort()[0] : null; passos.push({tipo:'guardado', nome:f.nome, v, data:ate, alvo:f.alvo !== '9999' ? f.alvo : null, desde:d0 ? d0.slice(0, 7) : null}); resta -= v; });
   // 2) passar o dia a dia do mês para o crédito (o cartão que vence mais tarde), para não usar cheque especial
@@ -2316,15 +2322,17 @@ function vPlanos() {
   let h = `<header class="hd2"><span class="tx"><small>os meses se ajudando e os seus planos</small><b style="font-size:1.5rem">Ano</b></span>${olhoBtn()}<button class="rb" data-a="menu" aria-label="Menu">${svgI('M4 7h16M4 12h16M4 17h16')}</button></header>`;
   // o ano se equilibrando: cada mês com a altura do que fica no fim (conta + caixinha); o mais justo marcado, e de onde vem o alívio
   const pior = fut.reduce((a, b) => b.livre < a.livre ? b : a), mx = Math.max(1, ...fut.map(x => Math.abs(x.livre))), P = ymLabel(pior.m);
-  const frase = pior.livre < -0.5 ? `<b class="neg">Falta tirando tudo: ${brl0(-pior.livre)} em ${P}.</b> Diminua o projetado ou um plano até ficar positivo.`
+  const cbP = pior.livre < -0.5 ? cobreGuardado(pior.m) : null;
+  const frase = cbP && cbP.tudo ? `<b>${P} fica ${brl0(-pior.livre)} abaixo na conta, mas o guardado cobre:</b> tira ${brl0(cbP.falta)} de ${esc(eJunta(cbP.nomes))}. Nenhum mês fica negativo. Para não mexer no guardado, diminua o projetado ou um plano.`
+    : pior.livre < -0.5 ? `<b class="neg">Falta tirando tudo: ${brl0(-pior.livre - (cbP ? cbP.v : 0))} em ${P}${cbP ? `, mesmo tirando ${brl0(cbP.v)} do guardado` : ''}.</b> Diminua o projetado ou um plano até ficar positivo.`
     : pior.m === ymNow() ? `<b>O mês mais justo é este (${P})</b>: termina com ${brl0(pior.livre)}. Os meses seguintes fecham com mais.`
     : `<b>O mês mais justo é ${P}</b>: termina com ${brl0(pior.livre)} depois de todas as contas, planos e caixinhas até lá. Qualquer gasto a mais antes, em qualquer mês, sai daí: passando disso, ${P} falta.`;
   h += `<section class="sec2" id="anoGrafico"><div class="sec2-h"><h2>Fim de cada mês</h2><span class="small muted">conta + caixinha · toque num mês</span></div>
     <div class="pl-rola"><div style="min-width:${fut.length * 58}px">
-    <div style="display:grid;grid-template-columns:repeat(${fut.length},minmax(0,1fr));gap:4px;align-items:end;height:150px;margin-top:8px">${fut.map(x => { const eh = x === pior, hg = Math.max(4, Math.round(Math.abs(x.livre) / mx * 118)), cor = x.livre < 0 ? 'var(--neg)' : eh ? '#F59F00' : x.livre < colchao(x.m) - 0.5 ? '#FCD34D' : '#10B981';
+    <div style="display:grid;grid-template-columns:repeat(${fut.length},minmax(0,1fr));gap:4px;align-items:end;height:150px;margin-top:8px">${fut.map(x => { const eh = x === pior, hg = Math.max(4, Math.round(Math.abs(x.livre) / mx * 118)), cbx = x.livre < 0 ? cobreGuardado(x.m) : null, cor = x.livre < 0 ? (cbx && cbx.tudo ? '#FB923C' : 'var(--neg)') : eh ? '#F59F00' : x.livre < colchao(x.m) - 0.5 ? '#FCD34D' : '#10B981';
       return `<button data-a="projIr2" data-m="${x.m}" aria-label="${ymLong(x.m)}: ${brl0(x.livre)} no fim${eh ? ', o mês mais justo' : ''}" style="border:0;background:none;padding:0;height:150px;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;gap:3px;cursor:pointer;font:inherit;color:var(--ink);min-width:0"><span style="font-size:.62rem;font-weight:700;white-space:nowrap">${eh ? '▼ ' : ''}${brl0(x.livre)}</span><span style="width:100%;height:${hg}px;border-radius:6px 6px 2px 2px;background:${cor}${eh ? ';outline:2px solid var(--ink);outline-offset:1px' : ''}"></span></button>`; }).join('')}</div>
     <div style="display:grid;grid-template-columns:repeat(${fut.length},minmax(0,1fr));gap:4px;border-top:1.5px solid var(--line);padding-top:4px;font-size:.66rem;color:var(--muted);text-align:center">${fut.map((x, i) => `<span${x === pior ? ' style="color:var(--ink);font-weight:800"' : ''}>${MES[+x.m.slice(5) - 1]}${i === 0 || x.m.endsWith('-01') ? '/' + x.m.slice(2, 4) : ''}</span>`).join('')}</div></div></div>
-    <div class="r3" style="border-top:1px solid var(--line);margin-top:10px"><span>O que segura ${P}</span><b class="num ${pior.livre < -0.5 ? 'neg' : 'pos'}">${pior.livre < -0.5 ? '− ' : ''}${brl0(Math.abs(pior.livre))}</b><small>${pior.livre < -0.5 ? 'falta: diminua o projetado ou um plano' : 'o que dá para gastar a mais (ou guardar) sem faltar em nenhum mês'}</small></div>
+    <div class="r3" style="border-top:1px solid var(--line);margin-top:10px"><span>O que segura ${P}</span><b class="num ${pior.livre < -0.5 && !(cbP && cbP.tudo) ? 'neg' : pior.livre < -0.5 ? '' : 'pos'}">${pior.livre < -0.5 ? '− ' : ''}${brl0(Math.abs(pior.livre))}</b><small>${cbP && cbP.tudo ? `coberto pelo guardado (${esc(eJunta(cbP.nomes))})` : pior.livre < -0.5 ? 'falta: diminua o projetado ou um plano' : 'o que dá para gastar a mais (ou guardar) sem faltar em nenhum mês'}</small></div>
     <p class="small" style="margin:6px 0 0;line-height:1.5">${frase}</p>
     <div class="row small muted" style="gap:12px;margin-top:8px;flex-wrap:wrap"><span><em class="lg" style="background:#10B981"></em> tranquilo</span><span><em class="lg" style="background:#FCD34D"></em> aperta no começo do mês seguinte</span><span><em class="lg" style="background:#F59F00"></em> o mais justo</span><span><em class="lg" style="background:var(--neg)"></em> vai faltar</span></div>
     <details class="small muted" style="margin-top:6px"><summary style="cursor:pointer">Como funciona</summary><p style="margin:6px 0 0">Cada barra é todo o dinheiro no fim do mês (conta + caixinha ${NOME_SOBRAS}), seguindo o projetado de todos os meses. ${sobraCx() ? 'Na conta fica só o que o mês seguinte precisa até o dinheiro entrar; o resto vai para a caixinha; nos meses apertados sai dela só o que faltar. ' : ''}O mês mais justo manda: o que sobra nele é o que dá para usar sem faltar em nenhum mês até ${ymLabel(fut[fut.length - 1].m)}. O guardado nos planos fica à parte, em <a href="#guardado">Guardado</a> (${brl0(totalGuardadoObj())}).</p></details></section>`;
@@ -2335,7 +2343,7 @@ function vPlanos() {
   if (porMesE.length) h += `<section class="sec2" id="aMaisAno"><div class="sec2-h"><h2>Dinheiro a mais no ano</h2></div><p class="small muted" style="margin:-4px 0 6px">Já com destino, antes de parecer sobra. Cada destino leva só o que cabe no que entra. Guardar só aparece quando o dinheiro estiver na conta; antes disso é plano.</p>${porMesE.map(g => { const ds = destinoMes(g.m, g.es);
     return `<div class="ri">${dtBox(`${g.m}-${pad(Math.min(g.dia, diasNoMes(g.m)))}`)}<span class="tx"><span class="t1">${g.es.map(e => `${esc(e.desc)}${e.ja ? ' <span class="muted">(já entrou)</span>' : ''}`).join(' + ')} <span class="muted">· ${ymLabel(g.m)}</span></span><span class="t2" style="white-space:normal">vai para: ${destinoTxt(ds)}</span></span><span class="v num pos">+ ${brl0(g.v)}</span></div>`; }).join('')}</section>`;
   // meses no vermelho: o plano
-  fut.filter(x => x.livre < 0).slice(0, 3).forEach(x => { const pc = planoCobertura(x.m); h += `<button class="sec2" data-a="projIr2" data-m="${x.m}" style="display:flex;align-items:center;gap:12px;width:100%;text-align:left;border:2px solid var(--neg);cursor:pointer;font:inherit;color:inherit"><span class="cic" style="background:var(--neg-soft);color:var(--neg)">${svgI('M12 8v5M12 16h.01M10.3 3.9L2.5 18a2 2 0 0 0 1.7 3h15.6a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z')}</span><span class="tx" style="flex:1"><b>${ymLong(x.m)}: vai faltar ${brl0(-x.livre)}</b><span class="small muted" style="display:block">Plano: ${esc(resumoCobertura(pc))}${pc && pc.passos.length > 1 ? ' e mais' : ''}</span></span><span class="muted">›</span></button>`; });
+  fut.filter(x => x.livre < 0).slice(0, 3).forEach(x => { const pc = planoCobertura(x.m), cb = cobreGuardado(x.m), ok = cb && cb.tudo, cr = ok ? 'var(--warn)' : 'var(--neg)'; h += `<button class="sec2" data-a="projIr2" data-m="${x.m}" style="display:flex;align-items:center;gap:12px;width:100%;text-align:left;border:2px solid ${cr};cursor:pointer;font:inherit;color:inherit"><span class="cic" style="background:${ok ? 'var(--surface-2)' : 'var(--neg-soft)'};color:${cr}">${svgI('M12 8v5M12 16h.01M10.3 3.9L2.5 18a2 2 0 0 0 1.7 3h15.6a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z')}</span><span class="tx" style="flex:1"><b>${ok ? `${ymLong(x.m)}: a conta fica ${brl0(-x.livre)} abaixo, o guardado cobre` : `${ymLong(x.m)}: vai faltar ${brl0(-x.livre)}`}</b><span class="small muted" style="display:block">Plano: ${esc(resumoCobertura(pc))}${pc && pc.passos.length > 1 ? ' e mais' : ''}</span></span><span class="muted">›</span></button>`; });
   // objetivos
   const objs = objsAtivos().sort((a, b) => String(a.alvo || '').localeCompare(String(b.alvo || '')));
   h += `<div class="sec2-h" style="margin:6px 2px 8px"><h2>Viagens e objetivos</h2>${ro ? '' : '<button class="btn sm pri" data-a="novoPlano">+ Novo</button>'}</div>`;
