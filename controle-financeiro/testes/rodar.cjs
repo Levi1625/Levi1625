@@ -786,6 +786,34 @@ async function guardadoCobre(b) {
   ok(!erros.length, `guardado cobre: sem erro na página${erros.length ? ' → ' + erros[0] : ''}`); await p.close();
 }
 
+// Cheque especial com dias sem juros: cobre a conta até o dinheiro entrar e o banco tira de volta nesse dia; sem ele, vai no crédito
+async function chequeEspecial(b) {
+  const {p, erros} = await abrir(b, '2026-11-22');
+  const r = await p.evaluate(async () => { const T = window.__T, S = T.S;
+    await T.criarLanc({tipo:'despesa', valor:9000, desc:'Conserto da casa', cat:'Moradia', data:'2027-01-02', meio:'pix', nparc:1}); await new Promise(r => setTimeout(r, 400));
+    await T.saveCfg({cheque:{dias:10, limite:0}}); await new Promise(r => setTimeout(r, 400));
+    const nf = T.linhaMes('2027-01').usoP, naoFecha = {cq:nf.cheque, cred:nf.cred};   // o dinheiro não entra a tempo no mês: não vira dívida no cheque
+    await T.criarLanc({tipo:'receita', valor:9000, desc:'Venda do sofá', cat:'Outras receitas', data:'2027-01-14', meio:'pix', nparc:1});
+    await T.saveCfg({cheque:{dias:0, limite:0}}); await new Promise(r => setTimeout(r, 400));
+    const m = '2027-01', antes = T.linhaMes(m).usoP, fimA = T.fluxo().find(x => x.m === m).livre;
+    await T.saveCfg({cheque:{dias:10, limite:0}}); await new Promise(r => setTimeout(r, 400));
+    const lm = T.linhaMes(m), u = lm.usoP, fimD = T.fluxo().find(x => x.m === m).livre, ap0 = T.proxAperto(), apT = ap0 ? T.apertoTxt(ap0) : '';
+    await T.saveCfg({cheque:{dias:10, limite:1000}}); await new Promise(r => setTimeout(r, 400)); const ul = T.linhaMes(m).usoP;
+    await T.saveCfg({cheque:{dias:3, limite:0}}); await new Promise(r => setTimeout(r, 400)); const lg = T.linhaMes(m).usoP, longo = {cq:lg.cheque, cred:lg.cred};
+    return {naoFecha, antes:{cred:antes.cred, cq:antes.cheque}, u:{cq:u.cheque, cred:u.cred, de:u.chequeDe, ate:u.chequeAte, dias:u.chequeDias, juros:u.juros}, min:Math.min(...Object.values(lm.saldoD)), fimA, fimD,
+      volta:lm.pontes.some(x => x.kind === 'chequeVolta' && x.dia === u.chequeAte), ap:apT, lim:{cq:ul.cheque, cred:ul.cred}, longo}; });
+  ok(r.naoFecha.cq < 0.5 && r.naoFecha.cred > 0.5, `mês que não fecha (o dinheiro não entra a tempo): não usa o cheque especial, vai no crédito (${Math.round(r.naoFecha.cred)})`);
+  ok(r.antes.cred > 0.5 && r.antes.cq < 0.5, `sem cheque especial em Ajustes, o que falta até o dinheiro entrar vai no crédito (${Math.round(r.antes.cred)})`);
+  ok(r.u.cq > 0.5 && r.u.cred < 0.5 && r.min > -1, `com 10 dias sem juros, usa o cheque especial e a conta não fica negativa (${Math.round(r.u.cq)} do dia ${r.u.de} ao ${r.u.ate - 1})`);
+  ok(r.volta && r.u.ate > r.u.de, `o banco tira de volta no dia em que o dinheiro entra (dia ${r.u.ate})`);
+  ok(Math.abs(r.fimA - r.fimD) < 1, `o fim do mês não muda: o cheque é coberto no mesmo mês (${Math.round(r.fimA)} → ${Math.round(r.fimD)})`);
+  ok(r.u.dias > 10 ? r.u.juros > 0 && r.u.juros <= r.u.cq * 0.01 + 0.01 : r.u.juros === 0, `juros só nos dias que passam dos 10, e só usa o cheque se os juros ficam até 1% (${r.u.dias} dias, ≈ R$ ${r.u.juros})`);
+  ok(r.longo.cq < 0.5 && r.longo.cred > 0.5, `muitos dias além dos sem juros: vai no crédito (${Math.round(r.longo.cred)})`);
+  ok(/cheque especial/.test(r.ap) && !/vai no cartão/.test(r.ap), `a frase do aperto fala do cheque especial (${r.ap.slice(-110)})`);
+  ok(Math.abs(r.lim.cq - 1000) < 1 && r.lim.cred > 0.5, `limite de R$ 1.000: o que passa vai no crédito (cheque ${Math.round(r.lim.cq)}, crédito ${Math.round(r.lim.cred)})`);
+  ok(!erros.length, `cheque especial: sem erro na página${erros.length ? ' → ' + erros[0] : ''}`); await p.close();
+}
+
 // 4) Datas escritas no chat
 async function datasChat(b) {
   const {p, erros} = await abrir(b, '2026-11-22', 1500);
@@ -1015,6 +1043,7 @@ async function telas(b) {
     secao('Olhinho esconde os valores'); await olhinho(b);
     secao('Linha da viagem de cada gasto'); await linhasViagem(b);
     secao('Guardado cobre mês negativo'); await guardadoCobre(b);
+    secao('Cheque especial até o dinheiro entrar'); await chequeEspecial(b);
     secao('Datas no chat'); await datasChat(b);
     secao('Reserva do carro'); await reserva(b);
     secao('Mudar valor no mês seguinte'); await mudarMes(b);

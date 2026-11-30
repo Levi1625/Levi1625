@@ -15,7 +15,7 @@ function montar() {
   //   DADOS=caminho/do/backup.json node testes/montar.cjs   (o arquivo gerado fica em testes/.saida, que não vai para o GitHub)
   const seed = process.env.DADOS ? JSON.stringify(doBackup(JSON.parse(fs.readFileSync(process.env.DADOS, 'utf8')))) : fs.readFileSync(path.join(AQUI, 'familia-teste.json'), 'utf8'), mock = fs.readFileSync(path.join(AQUI, 'mock.js'), 'utf8');
   // funções que os testes usam direto
-  const nomes = ['S', 'render', 'fluxo', 'projMes', 'podeGastar', 'saldoHoje', 'saldoVAHoje', 'ajusteMes', 'partesMes', 'linhaMes', 'guardadoMesAMes', 'objGuardado', 'objFalta',
+  const nomes = ['S', 'render', 'fluxo', 'projMes', 'podeGastar', 'saldoHoje', 'apertoTxt', 'chequeCfg', 'saldoVAHoje', 'ajusteMes', 'partesMes', 'linhaMes', 'guardadoMesAMes', 'objGuardado', 'objFalta',
     'fixoPagoPor', 'pagoFixo', 'criarLanc', 'movObj', 'lancDePendente', 'parseRapido', 'lancarTexto', 'resHTML', 'efeitoTxt', 'diaDiaBase', 'eventosFuturos', 'ymNow', 'hoje', 'colchao', 'isVARec', 'valorFixo', 'folgaInfo', 'itensMes', 'mediaPool', 'ehPool', 'cartaoPrincipal', 'enviarChat', 'alertasMes',
     'comidaMes', 'proxAperto', 'inteiros', 'repartir', 'avisosHoje', 'objTetos', 'saveCfg', 'difCfg', 'projPool', 'tetoDia', 'destinoExtras', 'extrasMes', 'destinoMes', 'calcTeto', 'resumoWhats', 'tetoPct', 'dividirPct', 'objResumo', 'objRestante', 'datasQuando', 'diasViagem', 'periodoViagem', 'viagemHoje', 'cobreGuardado', 'valeViagem', 'recoViagem'];
   const i = app.lastIndexOf('})();'); if (i < 0) throw new Error('não achei o fim do app');
