@@ -765,6 +765,11 @@ async function linhasViagem(b) {
     await T.saveCfg({saldoVA:{v:100, d:T.hoje(), em:new Date().toISOString()}}); await new Promise(r => setTimeout(r, 400)); return T.valeViagem(S.objs.find(x => x.id === 'obj-praia')); });
   ok(vv && vv.hoje === 100 && vv.segs[0].ate === '2026-12-02' && vv.segs[0].falta > 0 && Math.abs(vv.segs[0].falta - (vv.segs[0].precisa - 100)) < 1 && vv.entradas.some(e => e.d === '2026-12-03' && e.v >= 500),
     `vale por data: até o vale cair falta ${vv && Math.round(vv.segs[0].falta)} (precisa ${vv && Math.round(vv.segs[0].precisa)}, tem 100)`);
+  // recomendação automática: vale que não cobre vira "pague no Pix" (ou no cartão) e o gasto não previsto aparece; pizza marcada para amanhã no vale entra no vale
+  const rc = await p.evaluate(async () => { const T = window.__T, o = T.S.objs.find(x => x.id === 'obj-praia'), antes = T.valeViagem(o).segs[0].precisa;
+    await T.criarLanc({tipo:'despesa', valor:120, desc:'Pizza', cat:'Restaurantes e lanches', data:'2026-11-30', meio:'va', nparc:1, objId:'obj-praia'}); await new Promise(r => setTimeout(r, 400));
+    const o2 = T.S.objs.find(x => x.id === 'obj-praia'); return {antes, depois:T.valeViagem(o2).segs[0].precisa, reco:T.recoViagem(o2).map(x => x.replace(/<[^>]+>/g, ''))}; });
+  ok(rc.depois > rc.antes && rc.reco.some(t => /que o vale não cobre até .*: (pague no Pix|use o)/.test(t)) && rc.reco.some(t => /fora do previsto \(.*Pizza/.test(t)), `recomendação refeita sozinha (${rc.reco.join(' | ').slice(0, 160)})`);
   ok(!erros.length, `linhas da viagem: sem erro na página${erros.length ? ' → ' + erros[0] : ''}`); await p.close();
 }
 

@@ -4597,11 +4597,29 @@ function valeViagem(o) {
   const its = (o.itens || []).filter(it => it.meio === 'va' || it.meio === 'vr'); if (!its.length) return null;
   const TT = objTetos(o), DV = diasViagem(o), T = hoje(), fim = DV.per[1], sv = saldoVAHoje(); if (sv == null || fim < T) return null;
   const ent = []; for (let m = ymNow(); m <= fim.slice(0, 7); m = addM(m, 1)) fixosAtivos(m).forEach(f => { if (f.tipo !== 'receita' || walletRec(f) === 'conta' || pagoFixo(f, m)) return; const d = `${m}-${pad(Math.min(diasNoMes(m), diaFixo(f, m)))}`; if (d > T && d <= fim) ent.push({d, v:valorFixo(f, m)}); });
-  const porDia = {}; its.forEach(it => { const t = TT[it.id]; if (!t || t.fechado) return; const resta = Math.max(0, t.teto - t.gasto), x = DV.itens[it.id]; if (!x || resta < 0.5) return; x.datas.forEach(z => { const d = diaReal(z.d); porDia[d] = (porDia[d] || 0) + resta * z.p; }); });
+  const porDia = {}; S.lanc.forEach(l => { if (l.tipo !== 'receita' && isVA(l) && l.data > T && l.data <= fim) porDia[l.data] = (porDia[l.data] || 0) + (+l.valor || 0); });
+  its.forEach(it => { const t = TT[it.id]; if (!t || t.fechado) return; const resta = Math.max(0, t.teto - t.gasto), x = DV.itens[it.id]; if (!x || resta < 0.5) return; x.datas.forEach(z => { const d = diaReal(z.d); porDia[d] = (porDia[d] || 0) + resta * z.p; }); });
   const datas = [...new Set(ent.map(e => e.d))].sort(), segs = []; let saldo = sv, ini = T;
   [...datas, null].forEach(d => { const precisa = r2(sum(Object.keys(porDia).filter(k => k >= ini && (d == null || k < d)), k => porDia[k])), falta = r2(Math.max(0, precisa - saldo));
     segs.push({ini, ate:d ? maisDia(d, -1) : fim, tem:r2(saldo), precisa, falta}); saldo = Math.max(0, saldo - precisa) + (d ? sum(ent.filter(e => e.d === d), e => e.v) : 0); if (d) ini = d; });
   return {hoje:r2(sv), entradas:datas.map(d => ({d, v:r2(sum(ent.filter(e => e.d === d), e => e.v))})), segs, falta:r2(sum(segs, s => s.falta))};
+}
+// O que fazer quando a viagem sai do plano (vale que não cobre, item que passou, gasto não previsto): o app refaz a conta sozinho e
+// recomenda. Vale que falta: Pix se o mês aguenta, senão o cartão principal (na fatura que vence depois); ou segurar a comida.
+function recoViagem(o) {
+  const R = objResumo(o), vv = valeViagem(o), out = [];
+  const s = vv && vv.segs.find(x => x.falta > 0.5);
+  if (s) { const M = s.ate.slice(0, 7), fx = fluxo().find(x => x.m === M), pixFim = fx ? r2(fx.livre - s.falta) : null, c = cartaoPrincipal(), dc = s.ini, mf = c ? mesFatura(dc, c) : null, venc = c && mf ? vencFatura(c, mf) : null;
+    const fxV = venc ? fluxo().find(x => x.m === venc.slice(0, 7)) : null, ap = proxAperto(), apertaV = ap && venc && ap.m === venc.slice(0, 7);
+    const pct = s.precisa > 0 ? Math.max(0, Math.floor(s.tem / s.precisa * 100)) : 0;
+    out.push(pixFim != null && pixFim >= 0
+      ? `<b>Os ${brl0(s.falta)} de comida que o vale não cobre até ${dCurto(s.ate)}: pague no Pix.</b> ${ymLabel(M)} fecha com ${brl0(pixFim)}.${c && venc ? ` No ${esc(c.nome)}, iriam para a fatura de ${dCurto(venc)}${apertaV ? `, que já aperta (faltam ${brl0(ap.falta)} até o dinheiro entrar)` : ''}.` : ''}`
+      : `<b>Os ${brl0(s.falta)} de comida que o vale não cobre até ${dCurto(s.ate)}: ${c ? `use o ${esc(c.nome)}` : 'use o cartão'}.</b> No Pix, ${ymLabel(M)} ficaria ${brl0(-pixFim)} abaixo.${venc ? ` Vai para a fatura de ${dCurto(venc)}${fxV ? ` (${ymLabel(fxV.m)} fecha com ${brl0(fxV.livre - s.falta)})` : ''}.` : ''}`);
+    if (pct < 100) out.push(`Ou, para caber no vale, gaste uns ${pct}% do previsto na comida do vale até ${dCurto(s.ate)}.`); }
+  const naoPrev = sum(R.naoPrev, x => x.v) + sum(R.passou, x => x.v) + sum(R.semItem), nomesNP = [...R.naoPrev, ...R.passou].map(x => esc(String(x.it.cat).replace(/\s*\(.*\)\s*$/, ''))).concat(R.semItem.slice(0, 3).map(l => esc(l.desc || 'gasto')));
+  if (naoPrev > 0.5) out.push(`Saiu ${brl0(naoPrev)} fora do previsto (${eJunta(nomesNP)}): o app já tirou dos outros itens da mesma fonte, proporcional. A viagem ainda pode ${brl0(R.pode)}.`);
+  if (R.naoCoube > 0.5) out.push(`<b class="neg">${brl0(R.naoCoube)} não couberam nos outros itens:</b> a viagem fica mais cara que o planejado. Veja em Ano como o mês fica.`);
+  return out;
 }
 // O painel da viagem: planejado, o que já saiu, o que ainda pode (no total, por fonte e por item), o que entrou fora do plano,
 // o que ficou a menos (itens terminados gastando menos), o que passou e o gasto sem item.
@@ -4646,6 +4664,14 @@ F.itemNovo = async fm => { const o = S.objs.find(x => x.id === fm.id.value), cat
   try { await put(COLS.objs, o.id, {...strip(o), itens:[...(o.itens || []), it]});
     if (v > 0) { const mm = fm.meio.value, cc = /^cc:/.test(mm) ? mm.slice(3) : null; await criarLanc({tipo:'despesa', valor:r2(v), desc:cat, cat:'Viagens', data:hoje(), meio:cc ? 'credito' : (mm || 'pix'), ...(cc ? {cartaoId:cc} : {}), nparc:1, objId:o.id, objItem:it.id}); }
     toast(`${cat}: item não previsto criado${v > 0 ? `, com ${brl(v)} lançado` : ''}. Sai dos outros itens, proporcional.`); setTimeout(() => { const o2 = S.objs.find(x => x.id === o.id); if (o2) openSheet(o2.nome, objGuiaHTML(o2)); }, 300); } catch (_) {} };
+// A IA olha os mesmos números e sugere outra forma (só sugere; não muda nada sozinha)
+A.recoIA = async el => { const o = S.objs.find(x => x.id === el.dataset.id); if (!o || !S.sample) return; const box = $('#recoIA'); if (box) box.textContent = 'Pensando…'; el.disabled = true;
+  try { const R = objResumo(o), vv = valeViagem(o), f = fluxo().slice(0, 4).map(x => `${ymLabel(x.m)}: fim ${Math.round(x.livre)}`), ap = proxAperto(), c = cartaoPrincipal();
+    const its = (o.itens || []).map(it => { const t = R.TT[it.id]; return `${it.cat} (${meioNome(it.meio)}): planejado ${Math.round(it.prev)}, saiu ${Math.round(t.gasto)}, ainda pode ${Math.round(Math.max(0, t.teto - t.gasto))}${it.quando ? `, quando: ${it.quando}` : ''}`; }).join('; ');
+    const ctx = `Viagem "${o.nome}". Hoje ${hoje()}. Planejado ${Math.round(R.prev)}, já saiu ${Math.round(R.saiu)}, ainda pode ${Math.round(R.pode)}. Itens: ${its}. Vale: ${vv ? vv.segs.map(s => `até ${s.ate} tem ${Math.round(s.tem)}, precisa ${Math.round(s.precisa)}, falta ${Math.round(s.falta)}`).join('; ') : 'sem itens no vale'}. Fim dos meses: ${f.join('; ')}. ${ap ? `Aperto: ${ap.m} dia ${ap.dia}, faltam ${Math.round(ap.falta)} até o dinheiro entrar.` : ''} Cartão principal: ${c ? `${c.nome}, fecha dia ${c.fecha}, vence dia ${c.vence}` : 'nenhum'}.`;
+    const r = await S.sample.json(`Você ajuda uma família brasileira a fechar a viagem sem faltar dinheiro. Com estes números (não invente outros), sugira em até 4 frases curtas e práticas, em português simples, onde ajustar (itens, Pix ou cartão, quando pagar). ${ctx} Responda só com JSON: {"texto":"..."}`, {modelTier:'default'});
+    if (box) box.textContent = (r && r.texto) || 'A IA não respondeu agora.'; } catch (_) { if (box) box.textContent = 'A IA não respondeu agora. As recomendações acima continuam valendo.'; }
+  el.disabled = false; };
 A.fecharItem = async el => { const o = S.objs.find(x => x.id === el.dataset.o); if (!o) return; const itens = (o.itens || []).map(it => it.id === el.dataset.i ? {...it, fechado:!it.fechado} : it); try { await put(COLS.objs, o.id, {...strip(o), itens}); toast(itens.find(x => x.id === el.dataset.i).fechado ? 'Item terminado: a sobra foi para os outros itens' : 'Item reaberto'); setTimeout(() => openSheet(o.nome, objGuiaHTML(S.objs.find(x => x.id === o.id) || o)), 250); } catch (_) {} };
 function objGuiaHTML(o) {
   const T = hoje(), its = o.itens || [], R = objResumo(o), TT = R.TT, ro = soVer();
@@ -4654,6 +4680,7 @@ function objGuiaHTML(o) {
   // painel: o que já saiu e o que ainda pode, no total e por item; o que entrou fora do plano, o que ficou a menos, o que passou e o gasto sem item
   const painel = `<section class="vg"><div class="vg3"><div><small>Planejado</small><b class="num">${brl0(R.prev)}</b></div><div><small>Já saiu</small><b class="num">${brl0(R.saiu)}</b></div><div><small>${R.voltou ? 'Sobrou' : 'Ainda pode'}</small><b class="num ${R.voltou ? '' : 'pos'}">${brl0(R.voltou ? Math.max(0, R.sobra) : R.pode)}</b></div></div>
     ${R.voltou ? `<p class="small" style="margin:8px 0 0">Voltou em ${dCurto(R.voltou.d)}: o que sobrou não sai mais e saiu do calendário.${ro ? '' : ` <button class="lnk small" data-a="reabrirViagem" data-id="${o.id}">Reabrir a viagem</button>`}</p>` : ''}
+    ${(() => { const rs = recoViagem(o); return rs.length ? `<div class="small vg-l" id="vgReco" style="display:block;background:var(--surface);border-radius:12px;padding:10px 12px;border:1px solid var(--line)"><b>O que fazer agora</b><ul style="margin:4px 0 0;padding-left:18px">${rs.map(x => `<li>${x}</li>`).join('')}</ul>${S.sample && !soVer() ? `<button class="lnk small" data-a="recoIA" data-id="${o.id}" style="margin-top:6px">Pedir outra sugestão à IA</button>` : ''}<div id="recoIA" class="small" style="margin-top:6px"></div></div>` : ''; })()}
     ${(() => { const vv = valeViagem(o); if (!vv) return '';
       return `<div class="small vg-l" style="display:block"><b>Vale por data</b> (sem contar a comida de casa): hoje tem ${brl0(vv.hoje)}. ${vv.segs.map((s, i) => `${i ? `Dia ${dCurto(vv.entradas[i - 1].d)} caem ${brl0(vv.entradas[i - 1].v)}; até ${dCurto(s.ate)}` : `Até ${dCurto(s.ate)}`} a viagem precisa de ${brl0(s.precisa)} do vale${s.falta > 0.5 ? `: <b class="neg">faltam ${brl0(s.falta)}</b>, que saem da conta ou do cartão` : ': dá'}.`).join(' ')}</div>`; })()}
     ${Object.keys(R.porFonte).length > 1 ? `<p class="small muted" style="margin:8px 0 0">Ainda pode: ${Object.entries(R.porFonte).map(([k, v]) => `${k} <b>${brl0(v)}</b>`).join(' · ')}</p>` : ''}
