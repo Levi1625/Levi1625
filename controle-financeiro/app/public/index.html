@@ -6,7 +6,7 @@
 <link rel="icon" href="icon-192.png"><link rel="apple-touch-icon" href="icon-180.png">
 <meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Bolso em Dia"><meta name="apple-mobile-web-app-status-bar-style" content="default">
-<script>window.__versao = '29/11 21:09';</script>
+<script>window.__versao = '29/11 21:38';</script>
 <style>*,*::before,*::after{box-sizing:border-box}html,body{margin:0;padding:0}</style>
 <script src="shim.js"></script>
 </head><body>
@@ -3239,6 +3239,7 @@ function doRender() {
   if (S.failed) { main.innerHTML = '<div class="loading"><h2>Não consegui acessar seus dados</h2><p style="margin-top:8px">Abra este controle pelo claude.ai, com sua conta conectada, e recarregue a página.</p></div>'; return; }
   const ae = document.activeElement; const keep = ae && ae.id && main.contains(ae) ? {id:ae.id, s:ae.selectionStart, e:ae.selectionEnd, v:ae.value} : null;
   main.innerHTML = (RENDER[S.view] || vHoje)();
+  try { fichaViva(); } catch (_) {}
   if (S.view === 'ajuda') chatRender();
   if (keep) { const el = document.getElementById(keep.id); if (el) { if (keep.v != null && 'value' in el) el.value = keep.v; el.focus(); try { el.setSelectionRange(keep.s, keep.e); } catch (_) {} if (keep.id === 'q-rapido') previewRapido(); } }
 }
@@ -3395,6 +3396,7 @@ A.impGravar = async el => {
 
 /* ================= sheet (painel) ================= */
 function openSheet(title, body, mount) {
+  S._vivo = null;   // a ficha que se atualiza sozinha (Guia da viagem, linha da viagem) marca isso depois de abrir
   const sh = $('#sheet');
   sh.innerHTML = `<div class="sh-back" data-a="closeSheet"></div><div class="sh-panel" role="dialog" aria-modal="true" aria-label="${esc(title)}"><div class="sh-head"><h2>${esc(title)}</h2><button class="ib" data-a="closeSheet" aria-label="Fechar">✕</button></div><div class="sh-body">${body}</div></div>`;
   sh.hidden = false; document.body.classList.add('noscroll');
@@ -4624,6 +4626,7 @@ function itemLancsHTML(o, iid) {
     + `<div class="form-actions" style="margin-top:12px">${soVer() ? '' : `<button class="btn pri" data-a="gastoObj" data-id="${o.id}">Lançar gasto</button>`}<button class="btn" data-a="objGuia" data-id="${o.id}">Voltar ao Guia</button></div>`;
 }
 A.itemLancs = el => { const o = S.objs.find(x => x.id === el.dataset.o); if (!o) return; const iid = el.dataset.i || '', it = (o.itens || []).find(x => x.id === iid);
+  setTimeout(() => { S._vivo = {a:'itemLancs', ds:{o:o.id, i:iid}}; }, 0);
   openSheet(it ? String(it.cat) : 'Não previsto (sem item)', itemLancsHTML(o, iid), sh => sh.querySelectorAll('select[data-mv]').forEach(s => s.addEventListener('change', async () => {
     const l = S.lanc.find(x => x.id === s.dataset.mv); if (!l) return; const n = {...strip(l)}; if (s.value) n.objItem = s.value; else delete n.objItem;
     try { await put(COLS.lanc, l.id, n); const it2 = (o.itens || []).find(x => x.id === s.value); toast(`${l.desc || 'Gasto'} agora conta em ${it2 ? String(it2.cat).replace(/\s*\(.*\)\s*$/, '') : '"sem item"'}`); setTimeout(() => { const o2 = S.objs.find(x => x.id === o.id); if (o2) A.itemLancs({dataset:{o:o2.id, i:iid}}); }, 250); } catch (_) {} }))); };
@@ -4685,7 +4688,10 @@ F.uso = async fm => { const o = S.objs.find(x => x.id === fm.id.value), v = pars
   if (fm.repor.value && fm.repor.value <= fm.m.value) return toast('O mês de repor tem que ser depois do mês de uso.');
   try { await put(COLS.objs, o.id, {...strip(o), usos:[...(o.usos || []), {m:fm.m.value, v:r2(v), ...(fm.repor.value ? {repor:fm.repor.value} : {}), ...(fm.para.value.trim() ? {para:fm.para.value.trim()} : {})}]}); toast(`Plano salvo: usar ${brl0(v)} em ${ymLabel(fm.m.value)}${fm.repor.value ? ` e repor em ${ymLabel(fm.repor.value)}` : ''}`); closeSheet(); } catch (_) {} };
 A.usoTirar = async el => { const o = S.objs.find(x => x.id === el.dataset.id); if (!o) return; const us = (o.usos || []).filter((_, i) => i !== +el.dataset.i); try { await put(COLS.objs, o.id, {...strip(o), usos:us}); toast('Uso tirado do plano'); closeSheet(); } catch (_) {} };
-A.objGuia = el => { const o = S.objs.find(x => x.id === el.dataset.id); if (o) openSheet(o.nome, objGuiaHTML(o)); };
+A.objGuia = el => { const o = S.objs.find(x => x.id === el.dataset.id); if (o) { openSheet(o.nome, objGuiaHTML(o)); S._vivo = {a:'objGuia', ds:{id:o.id}}; } };
+// O Guia e a linha da viagem abertos acompanham qualquer mudança (em Lançamentos, no outro aparelho, no chat): redesenham sozinhos
+function fichaViva() { const v = S._vivo, sh = $('#sheet'); if (!v || !sh || sh.hidden) return; if (sh.contains(document.activeElement) && /^(INPUT|TEXTAREA)$/.test(document.activeElement.tagName)) return;
+  const b = sh.querySelector('.sh-body'), top = b ? b.scrollTop : 0; A[v.a]({dataset:{...v.ds}}); const b2 = $('#sheet .sh-body'); if (b2) b2.scrollTop = top; }
 function formObj(o = {}) {
   const tipo = o.tipo || 'viagem';
   const itens = o.itens && o.itens.length ? o.itens : OBJ_TIPOS[tipo].itens.slice(0, 6).map(c => ({id:uid(), cat:c, prev:''}));

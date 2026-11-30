@@ -744,6 +744,15 @@ async function linhasViagem(b) {
   const r = await p.evaluate(() => { const T = window.__T, o = T.S.objs.find(x => x.id === 'obj-praia'), TT = T.objTetos(o); return {item:T.S.lanc.find(y => y.desc === 'Almoço' && y.objId === 'obj-praia').objItem, p1:TT.p1.gasto, p2:TT.p2.gasto}; });
   ok(r.item === 'p2' && r.p1 === 0 && r.p2 === 45, 'trocar a linha do gasto na hora muda o "já saiu" de cada linha');
   await ir(p, '#extrato'); ok(/Praia: Almoço e janta fora/.test(await p.evaluate(() => document.querySelector('main').innerText)), 'Lançamentos mostram a linha da viagem de cada gasto');
+  // o Guia aberto acompanha mudança feita em outro lugar (Lançamentos, outro aparelho): a linha redesenha sozinha
+  await p.evaluate(() => { const b = document.createElement('button'); b.dataset.a = 'itemLancs'; b.dataset.o = 'obj-praia'; b.dataset.i = 'p1'; document.body.appendChild(b); b.click(); b.remove(); }); await p.waitForTimeout(300);
+  const viva0 = await p.evaluate(() => document.querySelector('#sheet').innerText.replace(/\s+/g, ' '));
+  await p.evaluate(async () => { const T = window.__T, l = T.S.lanc.find(y => y.desc === 'Almoço' && y.objId === 'obj-praia'), {id, ...resto} = l; await T.S.db.doc('lanc/' + id).set({...resto, objItem:'p1'}); }); await p.waitForTimeout(600);
+  const viva1 = await p.evaluate(() => document.querySelector('#sheet').innerText.replace(/\s+/g, ' '));
+  ok(/Nada lançado nesta linha/.test(viva0) && /Já saiu R\$\s*45/.test(viva1) && /Almoço/.test(viva1), 'a linha aberta no Guia se atualiza sozinha quando o gasto muda em Lançamentos');
+  await p.evaluate(() => { const x = document.querySelector('[data-a="closeSheet"]'); if (x) x.click(); });
+  await p.evaluate(async () => { const T = window.__T, l = T.S.lanc.find(y => y.desc === 'Almoço' && y.objId === 'obj-praia'), {id, ...resto} = l; await T.S.db.doc('lanc/' + id).set({...resto, objItem:'p2'}); }); await p.waitForTimeout(400);
+  await p.evaluate(() => { const b = document.createElement('button'); b.dataset.a = 'objGuia'; b.dataset.id = 'obj-praia'; document.body.appendChild(b); b.click(); b.remove(); }); await p.waitForTimeout(300);
   // item não previsto: planejado 0; o que sai nele é tirado dos outros itens da mesma fonte, proporcional
   await p.evaluate(() => { const b = document.createElement('button'); b.dataset.a = 'itemNovo'; b.dataset.id = 'obj-praia'; document.body.appendChild(b); b.click(); b.remove(); }); await p.waitForTimeout(300);
   await p.fill('#sheet input[name="cat"]', 'Farmácia'); await p.fill('#sheet input[name="v"]', '70'); await p.click('#sheet form[data-f="itemNovo"] button[type=submit]'); await p.waitForTimeout(800);
