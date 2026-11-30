@@ -12,6 +12,8 @@ Controle financeiro da casa. Respostas ao dono sempre em português, curtas e si
 1. `node controle-financeiro/testes/rodar.cjs` tem que terminar com **✅ tudo certo**.
 2. Corrigiu um erro? Coloque em `testes/rodar.cjs` um teste que reproduz o erro, para ele não voltar.
 3. Os testes usam só a família fictícia `testes/familia-teste.json`.
+4. **Nunca publicar com teste falhando**: confira o "✅ tudo certo" antes de gerar as cópias e dar push (não encadear o push depois do teste sem checar o resultado).
+5. **Conferir com os números reais de hoje, caso a caso** (pedido do dono): toda mudança em conta, projeção ou tela é olhada também na cópia mais recente dos dados reais (o backup que o dono baixa em Ajustes › Backup e manda), caso por caso, antes de publicar. A cópia fica só na pasta temporária da sessão, nunca no repositório. Se a cópia que existe é antiga, peça um backup novo antes de mexer; não publique "achando" que está certo.
 
 ## Acesso e controles
 - Um e-mail pode participar de **mais de um controle** (ex.: ver o da família e ser dona do controle da casa da mãe, liberado em Ajustes › Clientes). Troca no menu ☰ › Controles; cada aparelho fica no controle que abriu; a cópia no aparelho é separada por controle; um controle nunca vê os dados do outro. Tirar a pessoa de um controle não apaga a conta dela se ela tem outro.

@@ -626,7 +626,7 @@ async function viagemControle(b) {
   ok(v.prev === 2700 && v.saiu === 1800 && v.entrou === 350 && v.pode === 1250 && v.h === 1250 && v.p2 === 300 && Math.abs(v.falta - 1250) < 0.6,
     `viagem: planejado 2.700, já saiu 1.800, entrou 350 fora do plano, ainda pode ${v.pode} (hospedagem ${v.h}: recebeu a sobra do passeio, o reembolso e pagou o lanche sem item); falta ${Math.round(v.falta)}`);
   const pn = v.painel.replace(/\s+/g, ' ');
-  ok(/Planejado R\$\s*2\.700/.test(pn) && /Já saiu R\$\s*1\.800/.test(pn) && /Ainda pode R\$\s*1\.250/.test(pn) && /Entrou fora do plano \(Reembolso do passeio\)[^+]*\+ R\$\s*350/.test(pn) && /Ficou a menos \(Passeios\)[\s\S]*R\$\s*300/.test(pn) && /Sem item \(Lanche\)[\s\S]*R\$\s*200/.test(pn) && /ainda pode R\$\s*1\.250/.test(v.item),
+  ok(/Planejado R\$\s*2\.700/.test(pn) && /Já saiu R\$\s*1\.800/.test(pn) && /Ainda pode R\$\s*1\.250/.test(pn) && /Entrou fora do plano \(Reembolso do passeio\)[^+]*\+ R\$\s*350/.test(pn) && /Ficou a menos \(Passeios\)[\s\S]*R\$\s*300/.test(pn) && /sem item \(Lanche\)[\s\S]*R\$\s*200/.test(pn) && /ainda pode R\$\s*1\.250/.test(v.item),
     `o Guia mostra o painel da viagem (${pn.slice(0, 150)}…)`);
   ok(!/Reembolso/.test(v.extra), 'o reembolso da viagem fica na viagem: não vira "dinheiro a mais" da casa');
   // escrever: reembolso que cita a viagem fica ligado a ela; "recebi as férias" (o pagamento) não vira dinheiro da viagem "Férias…"
