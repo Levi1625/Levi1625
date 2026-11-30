@@ -811,6 +811,16 @@ async function chequeEspecial(b) {
   ok(r.longo.cq < 0.5 && r.longo.cred > 0.5, `muitos dias além dos sem juros: vai no crédito (${Math.round(r.longo.cred)})`);
   ok(/cheque especial/.test(r.ap) && !/vai no cartão/.test(r.ap), `a frase do aperto fala do cheque especial (${r.ap.slice(-110)})`);
   ok(Math.abs(r.lim.cq - 1000) < 1 && r.lim.cred > 0.5, `limite de R$ 1.000: o que passa vai no crédito (cheque ${Math.round(r.lim.cq)}, crédito ${Math.round(r.lim.cred)})`);
+  // a tela Mês do mês com cheque especial abre e mostra, em cada linha, quanto fica na conta depois dela
+  await p.evaluate(async () => { const T = window.__T; await T.saveCfg({cheque:{dias:10, limite:0}}); T.S.calMes = '2027-01'; location.hash = '#contas'; T.render(); }); await p.waitForTimeout(500);
+  const tm = await p.evaluate(() => { const bad = []; let conta = null, last = null, dia = null; const num = t => +t.replace(/[^\d,-]/g, '').replace(',', '.');
+    const fim = () => { if (dia && last != null && conta != null && Math.abs(last - conta) > 1) bad.push(`${dia}: ${last} ≠ ${conta}`); };
+    document.querySelectorAll('main .dayh, main .ri').forEach(el => { if (el.classList.contains('dayh')) { fim(); dia = el.children[0].innerText; conta = el.children[1] ? num(el.children[1].innerText) : null; last = null; }
+      else { const f = [...el.querySelectorAll('span.small.muted.num')].find(x => /^fica/.test(x.innerText)); if (f) last = num(f.innerText); } }); fim();
+    const tx = document.querySelector('main').innerText; return {cq:/Cheque especial coberto/.test(tx), fica:(tx.match(/\nfica R\$/g) || []).length, neg:(tx.match(/\nfica -R\$/g) || []).length, bad}; });
+  ok(tm.cq && tm.fica > 3, `Mês de jan/27 abre com o cheque especial e cada linha diz quanto fica (${tm.fica} linhas)`);
+  ok(tm.neg === 0, `nenhuma linha fica negativa: o cheque especial vem antes dos pagamentos do dia (${tm.neg})`);
+  ok(!tm.bad.length, `a última linha de cada dia bate com o "conta ≈" do dia${tm.bad.length ? ' → ' + tm.bad.slice(0, 3).join('; ') : ''}`);
   ok(!erros.length, `cheque especial: sem erro na página${erros.length ? ' → ' + erros[0] : ''}`); await p.close();
 }
 
