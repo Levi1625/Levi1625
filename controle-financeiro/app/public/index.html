@@ -6,7 +6,7 @@
 <link rel="icon" href="icon-192.png"><link rel="apple-touch-icon" href="icon-180.png">
 <meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Bolso em Dia"><meta name="apple-mobile-web-app-status-bar-style" content="default">
-<script>window.__versao = '29/11 21:38';</script>
+<script>window.__versao = '29/11 22:00';</script>
 <style>*,*::before,*::after{box-sizing:border-box}html,body{margin:0;padding:0}</style>
 <script src="shim.js"></script>
 </head><body>
@@ -4601,6 +4601,18 @@ function objTetos0(o) {
   Object.defineProperty(res, '_sem', {value:r2(semCaber), enumerable:false});   // o que passou e não coube nos outros itens da mesma fonte
   return res;
 }
+// O vale na viagem, por data: o que tem hoje, o que a viagem precisa do vale até o próximo vale cair e o que falta (sai da conta).
+// O vale só chega nos dias dele: o que a viagem planeja gastar no vale antes disso não pode contar com o vale que ainda não caiu.
+function valeViagem(o) {
+  const its = (o.itens || []).filter(it => it.meio === 'va' || it.meio === 'vr'); if (!its.length) return null;
+  const TT = objTetos(o), DV = diasViagem(o), T = hoje(), fim = DV.per[1], sv = saldoVAHoje(); if (sv == null || fim < T) return null;
+  const ent = []; for (let m = ymNow(); m <= fim.slice(0, 7); m = addM(m, 1)) fixosAtivos(m).forEach(f => { if (f.tipo !== 'receita' || walletRec(f) === 'conta' || pagoFixo(f, m)) return; const d = `${m}-${pad(Math.min(diasNoMes(m), diaFixo(f, m)))}`; if (d > T && d <= fim) ent.push({d, v:valorFixo(f, m)}); });
+  const porDia = {}; its.forEach(it => { const t = TT[it.id]; if (!t || t.fechado) return; const resta = Math.max(0, t.teto - t.gasto), x = DV.itens[it.id]; if (!x || resta < 0.5) return; x.datas.forEach(z => { const d = diaReal(z.d); porDia[d] = (porDia[d] || 0) + resta * z.p; }); });
+  const datas = [...new Set(ent.map(e => e.d))].sort(), segs = []; let saldo = sv, ini = T;
+  [...datas, null].forEach(d => { const precisa = r2(sum(Object.keys(porDia).filter(k => k >= ini && (d == null || k < d)), k => porDia[k])), falta = r2(Math.max(0, precisa - saldo));
+    segs.push({ini, ate:d ? maisDia(d, -1) : fim, tem:r2(saldo), precisa, falta}); saldo = Math.max(0, saldo - precisa) + (d ? sum(ent.filter(e => e.d === d), e => e.v) : 0); if (d) ini = d; });
+  return {hoje:r2(sv), entradas:datas.map(d => ({d, v:r2(sum(ent.filter(e => e.d === d), e => e.v))})), segs, falta:r2(sum(segs, s => s.falta))};
+}
 // O painel da viagem: planejado, o que já saiu, o que ainda pode (no total, por fonte e por item), o que entrou fora do plano,
 // o que ficou a menos (itens terminados gastando menos), o que passou e o gasto sem item.
 function objResumo(o) {
@@ -4652,6 +4664,8 @@ function objGuiaHTML(o) {
   // painel: o que já saiu e o que ainda pode, no total e por item; o que entrou fora do plano, o que ficou a menos, o que passou e o gasto sem item
   const painel = `<section class="vg"><div class="vg3"><div><small>Planejado</small><b class="num">${brl0(R.prev)}</b></div><div><small>Já saiu</small><b class="num">${brl0(R.saiu)}</b></div><div><small>${R.voltou ? 'Sobrou' : 'Ainda pode'}</small><b class="num ${R.voltou ? '' : 'pos'}">${brl0(R.voltou ? Math.max(0, R.sobra) : R.pode)}</b></div></div>
     ${R.voltou ? `<p class="small" style="margin:8px 0 0">Voltou em ${dCurto(R.voltou.d)}: o que sobrou não sai mais e saiu do calendário.${ro ? '' : ` <button class="lnk small" data-a="reabrirViagem" data-id="${o.id}">Reabrir a viagem</button>`}</p>` : ''}
+    ${(() => { const vv = valeViagem(o); if (!vv) return '';
+      return `<div class="small vg-l" style="display:block"><b>Vale por data</b> (sem contar a comida de casa): hoje tem ${brl0(vv.hoje)}. ${vv.segs.map((s, i) => `${i ? `Dia ${dCurto(vv.entradas[i - 1].d)} caem ${brl0(vv.entradas[i - 1].v)}; até ${dCurto(s.ate)}` : `Até ${dCurto(s.ate)}`} a viagem precisa de ${brl0(s.precisa)} do vale${s.falta > 0.5 ? `: <b class="neg">faltam ${brl0(s.falta)}</b>, que saem da conta ou do cartão` : ': dá'}.`).join(' ')}</div>`; })()}
     ${Object.keys(R.porFonte).length > 1 ? `<p class="small muted" style="margin:8px 0 0">Ainda pode: ${Object.entries(R.porFonte).map(([k, v]) => `${k} <b>${brl0(v)}</b>`).join(' · ')}</p>` : ''}
     ${R.entrou > 0.5 ? L(`<b>Entrou fora do plano</b> (${R.entradas.map(l => esc(l.desc || 'entrada')).slice(0, 3).join(', ')}${R.entradas.length > 3 ? '…' : ''}): somou no que ainda pode`, `+ ${brl0(R.entrou)}`, 'pos') : ''}
     ${R.menos.length && !R.voltou ? L(`<b>Ficou a menos</b> (${R.menos.map(x => curto(x.it)).join(', ')}): foi para os outros itens`, brl0(sum(R.menos, x => x.v))) : ''}

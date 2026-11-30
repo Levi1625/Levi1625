@@ -760,6 +760,11 @@ async function linhasViagem(b) {
     return {it:!!(it && it.naoPrevisto), g:it && TT[it.id].gasto, p2:Math.round(TT.p2.teto), p3:Math.round(TT.p3.teto), pode:R.pode, painel:(document.querySelector('#sheet .vg') || {}).innerText || ''}; });
   // conta: p2 (300, já saiu 45) e p3 (400): faltavam 255 e 400; 70 sai proporcional → p2 −27, p3 −43
   ok(np.it && np.g === 70 && np.p2 === 273 && np.p3 === 357 && /Não previsto \(Farmácia\)/.test(np.painel), `item não previsto: os R$ 70 saem dos outros itens da conta, proporcional (complemento ${np.p2}, gasolina ${np.p3})`);
+  // vale por data: o vale que ainda não caiu não paga a comida de antes dele; o que faltar sai da conta
+  const vv = await p.evaluate(async () => { const T = window.__T, S = T.S; await S.db.doc('fixos/va-extra').set({tipo:'receita', desc:'Vale extra', valor:500, dia:3, cat:'Vale alimentação', meio:'va', inicio:'2026-12', fim:'2026-12', ativo:true});
+    await T.saveCfg({saldoVA:{v:100, d:T.hoje(), em:new Date().toISOString()}}); await new Promise(r => setTimeout(r, 400)); return T.valeViagem(S.objs.find(x => x.id === 'obj-praia')); });
+  ok(vv && vv.hoje === 100 && vv.segs[0].ate === '2026-12-02' && vv.segs[0].falta > 0 && Math.abs(vv.segs[0].falta - (vv.segs[0].precisa - 100)) < 1 && vv.entradas.some(e => e.d === '2026-12-03' && e.v >= 500),
+    `vale por data: até o vale cair falta ${vv && Math.round(vv.segs[0].falta)} (precisa ${vv && Math.round(vv.segs[0].precisa)}, tem 100)`);
   ok(!erros.length, `linhas da viagem: sem erro na página${erros.length ? ' → ' + erros[0] : ''}`); await p.close();
 }
 
