@@ -744,6 +744,13 @@ async function linhasViagem(b) {
   const r = await p.evaluate(() => { const T = window.__T, o = T.S.objs.find(x => x.id === 'obj-praia'), TT = T.objTetos(o); return {item:T.S.lanc.find(y => y.desc === 'Almoço' && y.objId === 'obj-praia').objItem, p1:TT.p1.gasto, p2:TT.p2.gasto}; });
   ok(r.item === 'p2' && r.p1 === 0 && r.p2 === 45, 'trocar a linha do gasto na hora muda o "já saiu" de cada linha');
   await ir(p, '#extrato'); ok(/Praia: Almoço e janta fora/.test(await p.evaluate(() => document.querySelector('main').innerText)), 'Lançamentos mostram a linha da viagem de cada gasto');
+  // item não previsto: planejado 0; o que sai nele é tirado dos outros itens da mesma fonte, proporcional
+  await p.evaluate(() => { const b = document.createElement('button'); b.dataset.a = 'itemNovo'; b.dataset.id = 'obj-praia'; document.body.appendChild(b); b.click(); b.remove(); }); await p.waitForTimeout(300);
+  await p.fill('#sheet input[name="cat"]', 'Farmácia'); await p.fill('#sheet input[name="v"]', '70'); await p.click('#sheet form[data-f="itemNovo"] button[type=submit]'); await p.waitForTimeout(800);
+  const np = await p.evaluate(() => { const T = window.__T, o = T.S.objs.find(x => x.id === 'obj-praia'), TT = T.objTetos(o), it = o.itens.find(x => x.cat === 'Farmácia'), R = T.objResumo(o);
+    return {it:!!(it && it.naoPrevisto), g:it && TT[it.id].gasto, p2:Math.round(TT.p2.teto), p3:Math.round(TT.p3.teto), pode:R.pode, painel:(document.querySelector('#sheet .vg') || {}).innerText || ''}; });
+  // conta: p2 (300, já saiu 45) e p3 (400): faltavam 255 e 400; 70 sai proporcional → p2 −27, p3 −43
+  ok(np.it && np.g === 70 && np.p2 === 273 && np.p3 === 357 && /Não previsto \(Farmácia\)/.test(np.painel), `item não previsto: os R$ 70 saem dos outros itens da conta, proporcional (complemento ${np.p2}, gasolina ${np.p3})`);
   ok(!erros.length, `linhas da viagem: sem erro na página${erros.length ? ' → ' + erros[0] : ''}`); await p.close();
 }
 
