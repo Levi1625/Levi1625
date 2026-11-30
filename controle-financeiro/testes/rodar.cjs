@@ -798,10 +798,10 @@ async function chequeEspecial(b) {
     const m = '2027-01', antes = T.linhaMes(m).usoP, fimA = T.fluxo().find(x => x.m === m).livre;
     await T.saveCfg({cheque:{dias:10, limite:0}}); await new Promise(r => setTimeout(r, 400));
     const lm = T.linhaMes(m), u = lm.usoP, fimD = T.fluxo().find(x => x.m === m).livre, ap0 = T.proxAperto(), apT = ap0 ? T.apertoTxt(ap0) : '';
-    await T.saveCfg({cheque:{dias:10, limite:1000}}); await new Promise(r => setTimeout(r, 400)); const ul = T.linhaMes(m).usoP;
+    await T.saveCfg({cheque:{dias:10, limite:1000}}); await new Promise(r => setTimeout(r, 400)); const lmL = T.linhaMes(m), ul = lmL.usoP, diaCred = (lmL.pontes.find(x => x.kind === 'ponteCred') || {}).dia, diaCq = (lmL.pontes.find(x => x.kind === 'cheque') || {}).dia, minL = Math.min(...Object.values(lmL.saldoD));
     await T.saveCfg({cheque:{dias:3, limite:0}}); await new Promise(r => setTimeout(r, 400)); const lg = T.linhaMes(m).usoP, longo = {cq:lg.cheque, cred:lg.cred};
     return {naoFecha, antes:{cred:antes.cred, cq:antes.cheque}, u:{cq:u.cheque, cred:u.cred, de:u.chequeDe, ate:u.chequeAte, dias:u.chequeDias, juros:u.juros}, min:Math.min(...Object.values(lm.saldoD)), fimA, fimD,
-      volta:lm.pontes.some(x => x.kind === 'chequeVolta' && x.dia === u.chequeAte), ap:apT, lim:{cq:ul.cheque, cred:ul.cred}, longo}; });
+      volta:lm.pontes.some(x => x.kind === 'chequeVolta' && x.dia === u.chequeAte), ap:apT, lim:{cq:ul.cheque, cred:ul.cred, diaCred, diaCq, minL}, longo}; });
   ok(r.naoFecha.cq < 0.5 && r.naoFecha.cred > 0.5, `mês que não fecha (o dinheiro não entra a tempo): não usa o cheque especial, vai no crédito (${Math.round(r.naoFecha.cred)})`);
   ok(r.antes.cred > 0.5 && r.antes.cq < 0.5, `sem cheque especial em Ajustes, o que falta até o dinheiro entrar vai no crédito (${Math.round(r.antes.cred)})`);
   ok(r.u.cq > 0.5 && r.u.cred < 0.5 && r.min > -1, `com 10 dias sem juros, usa o cheque especial e a conta não fica negativa (${Math.round(r.u.cq)} do dia ${r.u.de} ao ${r.u.ate - 1})`);
@@ -810,6 +810,7 @@ async function chequeEspecial(b) {
   ok(r.u.dias > 10 ? r.u.juros > 0 && r.u.juros <= r.u.cq * 0.01 + 0.01 : r.u.juros === 0, `juros só nos dias que passam dos 10, e só usa o cheque se os juros ficam até 1% (${r.u.dias} dias, ≈ R$ ${r.u.juros})`);
   ok(r.longo.cq < 0.5 && r.longo.cred > 0.5, `muitos dias além dos sem juros: vai no crédito (${Math.round(r.longo.cred)})`);
   ok(/cheque especial/.test(r.ap) && !/vai no cartão/.test(r.ap), `a frase do aperto fala do cheque especial (${r.ap.slice(-110)})`);
+  ok(r.lim.diaCred >= r.lim.diaCq && r.lim.minL > -1, `com limite, o crédito só entra quando o cheque não aguenta mais (cheque dia ${r.lim.diaCq}, crédito dia ${r.lim.diaCred}) e a conta não fica negativa`);
   ok(Math.abs(r.lim.cq - 1000) < 1 && r.lim.cred > 0.5, `limite de R$ 1.000: o que passa vai no crédito (cheque ${Math.round(r.lim.cq)}, crédito ${Math.round(r.lim.cred)})`);
   // a tela Mês do mês com cheque especial abre e mostra, em cada linha, quanto fica na conta depois dela
   await p.evaluate(async () => { const T = window.__T; await T.saveCfg({cheque:{dias:10, limite:0}}); T.S.calMes = '2027-01'; location.hash = '#contas'; T.render(); }); await p.waitForTimeout(500);

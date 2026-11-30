@@ -1445,6 +1445,9 @@ function linhaMes0(m) {
     if (sd != null) { const P = partesMes(fxs[ix], ix), porDia = P.dia / (nd - d1 + 1); ddDia = porDia; saldoD = {}; let cxDisp = Math.max(0, cxIni - Math.max(0, -(fxs[ix].cxMov || 0)));
       const sdD = S.cfg.saldo && S.cfg.saldo.d, efeito = p => { if (p.pago) return 0; if (m === hojeM && sdD && !['sobra', 'tirarSobra'].includes(p.kind) && `${m}-${pad(p.dia)}` < sdD) return 0; if (p.kind === 'guardar' || p.kind === 'fxCx') return 0; if (['sobra', 'repor', 'reservaObj', 'objDia', 'fxConta'].includes(p.kind)) return -p.valor; if (p.kind === 'tirarSobra' || p.kind === 'uso') return p.valor; if (p.kind === 'lanc') return p.tipo === 'receita' ? p.valor : -p.valor; if (p.tipo === 'receita') return walletRec(p.ref || {}) === 'conta' ? p.valor : 0; return p.valor ? -p.valor : 0; };
       efeitoF = efeito;
+      const noCartao = (d, v) => { const its = todos.filter(p => Math.max(p.dia, d1) >= d && p.tipo === 'despesa' && p.kind !== 'fatura' && efeito(p) < -0.5).sort((a, b) => a.dia - b.dia), out = []; let soma = 0;
+        for (const p of its) { if (soma >= v - 0.5) break; const nome = String(p.curto || p.desc || '').replace(/\s*\(.*\)\s*$/, ''), falta = v - soma, val = -efeito(p); out.push(`${nome} (dia ${Math.max(p.dia, d1)}${val > falta + 0.5 ? `, ${brl0(falta)} dos ${brl0(val)}` : ''})`); soma += val; }
+        return out.length ? `passe no cartão: ${eJunta(out)}` : 'ex.: aluguel ou outra conta por Pix no crédito'; };
       const raw = {}; for (let d = d1; d <= nd; d++) { todos.filter(p => Math.max(p.dia, d1) === d && p.kind !== 'sobra').forEach(p => { sd += efeito(p); }); sd -= porDia; raw[d] = sd; }
       // no 1º dia em que a conta ficaria negativa, cobre de uma vez o que falta até o dinheiro entrar: caixinha Sobras → crédito → cheque especial
       // com cheque especial (Ajustes): ele cobre só até o dinheiro entrar (o banco tira de volta nesse dia); o que passar do limite vai no crédito
@@ -1454,13 +1457,14 @@ function linhaMes0(m) {
             // o dinheiro não entra neste mês: não é ponte, é dívida → não usa o cheque especial (vai no crédito)
             // muitos dias além dos sem juros (juros acima de 1% do valor): o crédito sai mais barato
             const qn = r <= nd ? r2(-mq) : 0, qv = r2(Math.max(0, Math.min(qn, CQ.limite - q(d)))), dn = r - d, livres = Math.max(0, CQ.dias - usoP.chequeDias), extra = Math.max(0, dn - livres), jr = r2(qv * extra * JUROS_CHEQUE / 30), usa = qv > 0.5 && jr <= qv * 0.01 + 0.005;
-            if (usa) t2 = r2(qn - qv);
+            // passou do limite: o crédito entra só no dia em que o cheque não aguenta mais (ex.: no aluguel do dia 10), não antes
+            if (usa) t2 = r2(Math.max(0, -(raw[d] + B + t1 + q(d) + qv)));
             if (usa) { for (let k = d; k < r; k++) Q[k] = q(k) + qv;
               usoP.cheque = r2(usoP.cheque + qv); usoP.chequeDias += dn; usoP.juros = r2(usoP.juros + jr); usoP.chequeDe = usoP.chequeDe || d; usoP.chequeAte = r <= nd ? r : 0;
               pontes.push({kind:'cheque', tipo:'receita', valor:qv, desc:`Usar ${brl0(qv)} do cheque especial`, sub:`${dn} dia${dn > 1 ? 's' : ''} até o dinheiro entrar${r <= nd ? ` no dia ${r}` : ''}: ${extra ? `${dn - extra} sem juros e ${extra} com juros (≈ ${brl0(jr)})` : `dentro dos ${CQ.dias} dias sem juros`}`, dia:d, cat:'Dívidas & juros'});
               if (r <= nd) pontes.push({kind:'chequeVolta', tipo:'despesa', valor:qv, desc:`Cheque especial coberto (${brl0(qv)})`, sub:'o banco tira sozinho quando o dinheiro entra', dia:r, cat:'Dívidas & juros'}); } }
           if (t1 > 0.5) { cxDisp -= t1; usoP.cx += t1; pontes.push({kind:'ponteCx', tipo:'receita', valor:r2(t1), desc:`Tirar ${brl0(t1)} da caixinha ${NOME_SOBRAS}`, sub:`a conta ficaria negativa até o dinheiro entrar; devolva no fim do mês`, dia:d, cat:'Guardado'}); }
-          if (t2 > 0.5) { if (S.cartoes.length) { usoP.cred += t2; pontes.push({kind:'ponteCred', tipo:'receita', valor:t2, desc:`Pagar ${brl0(t2)} de contas no crédito`, sub:`${t1 > 0.5 ? 'a caixinha não cobre tudo; ' : ''}ex.: aluguel ou outra conta por Pix no crédito. Entra na fatura de ${ymLabel(addM(m, 1))}`, dia:d, cat:'Cartão (sem detalhe)'}); } else { usoP.cheque += t2; pontes.push({kind:'cheque', tipo:'receita', valor:t2, desc:`Usar ${brl0(t2)} do cheque especial`, sub:'último recurso: cubra assim que o dinheiro entrar', dia:d, cat:'Dívidas & juros'}); } }
+          if (t2 > 0.5) { if (S.cartoes.length) { usoP.cred += t2; pontes.push({kind:'ponteCred', tipo:'receita', valor:t2, desc:`Pagar ${brl0(t2)} de contas no crédito`, sub:`${t1 > 0.5 ? 'a caixinha não cobre tudo; ' : ''}${usoP.cheque > 0.5 ? 'o cheque especial não cobre tudo; ' : ''}${noCartao(d, t2)}. Entra na fatura de ${ymLabel(addM(m, 1))}`, dia:d, cat:'Cartão (sem detalhe)'}); } else { usoP.cheque += t2; pontes.push({kind:'cheque', tipo:'receita', valor:t2, desc:`Usar ${brl0(t2)} do cheque especial`, sub:'último recurso: cubra assim que o dinheiro entrar', dia:d, cat:'Dívidas & juros'}); } }
           B += r2(t1 + (t2 > 0.5 ? t2 : 0)); }
         saldoD[d] = raw[d] + B + q(d); }
       usoP.chequeFica = r2(q(nd)); sd = raw[nd] + B;
@@ -2103,11 +2107,13 @@ const casaDoDono = () => !window.__casa || (!!window.__admin && typeof window.__
 // Dono pediu (nov/26): o projetado do dia a dia fora comida volta para a média. Tira os valores antigos de "todos os meses";
 // o que foi mudado só para um mês (ex.: férias zeradas em dezembro) continua.
 let _ajMedT = null;
-// Casa do dono: o cheque especial dele tem 10 dias sem juros (combinado em 30/11). Roda uma vez; depois muda em Ajustes.
+// Casa do dono: o cheque especial dele tem 10 dias sem juros e limite de R$ 2.500 (combinado em 30/11). Roda uma vez; depois muda em Ajustes.
 let _ajCqT = null;
 function ajusteCheque3011() {
-  if (soVer() || !casaDoDono() || !S.cfg || S.cfg.cheque || S.cfg.ajCheque3011 || !S.lanc.length) return;
-  clearTimeout(_ajCqT); _ajCqT = setTimeout(async () => { if (S.cfg.cheque || S.cfg.ajCheque3011) return; try { await saveCfg({cheque:{dias:10, limite:0}, ajCheque3011:true}); _flx = null; } catch (_) {} }, 3800);
+  if (soVer() || !casaDoDono() || !S.cfg || S.cfg.ajCqLim3011 || !S.lanc.length) return;
+  const c = S.cfg.cheque; if (c && +c.limite > 0) return;
+  clearTimeout(_ajCqT); _ajCqT = setTimeout(async () => { const c = S.cfg.cheque; if (S.cfg.ajCqLim3011 || (c && +c.limite > 0)) return;
+    try { await saveCfg({cheque:{dias:c && +c.dias > 0 ? +c.dias : 10, limite:2500}, ajCheque3011:true, ajCqLim3011:true}); _flx = null; } catch (_) {} }, 3800);
 }
 function ajusteMedia2611() {
   if (soVer() || !casaDoDono() || !S.cfg || S.cfg.ajMedia2611 || !S.cfg.ajLim2611) return;
