@@ -825,6 +825,29 @@ async function chequeEspecial(b) {
   ok(!erros.length, `cheque especial: sem erro na página${erros.length ? ' → ' + erros[0] : ''}`); await p.close();
 }
 
+// Não previsto vai para a linha Imprevistos; o que passar dela sai dos outros itens, proporcional ao que falta
+async function imprevistosViagem(b) {
+  const {p, erros} = await abrir(b, '2026-11-29');
+  const r = await p.evaluate(async () => { const T = window.__T, S = T.S;
+    await S.db.doc('objetivos/obj-sol').set({nome:'Sol (28/11 a 10/12)', tipo:'viagem', alvo:'2026-12', status:'ativo', passos:[], movs:[],
+      itens:[{id:'s1', cat:'Hospedagem', prev:1000}, {id:'s2', cat:'Passeios', prev:500}, {id:'s3', cat:'Imprevistos (farmácia)', prev:300}]}); await new Promise(r => setTimeout(r, 300));
+    const lan = async (v, desc, extra = {}) => { await T.criarLanc({tipo:'despesa', valor:v, desc, cat:'Viagens', data:'2026-11-29', meio:'pix', nparc:1, objId:'obj-sol', ...extra}); await new Promise(r => setTimeout(r, 250)); };
+    const ver = () => { const o = S.objs.find(x => x.id === 'obj-sol'), R = T.objResumo(o), t = id => ({teto:Math.round(R.TT[id].teto), gasto:Math.round(R.TT[id].gasto)}); return {s1:t('s1'), s2:t('s2'), s3:t('s3'), pode:Math.round(R.pode)}; };
+    await lan(100, 'Uber');                                   // sem item: entra em Imprevistos
+    const a = ver();
+    await lan(350, 'Remédio caro');                          // passa Imprevistos em 150: sai de Hospedagem e Passeios, 2 para 1
+    const c = ver();
+    const o = S.objs.find(x => x.id === 'obj-sol'), {id, ...d} = o; await S.db.doc('objetivos/obj-sol').set({...d, itens:[...d.itens, {id:'s4', cat:'Presente extra', prev:0, naoPrevisto:true}]});
+    await new Promise(r => setTimeout(r, 300)); const nI = ver();
+    window.__AI = {acao:'lancar', itens:[{tipo:'despesa', valor:20, desc:'Estacionamento', cat:'Transporte', data:T.hoje(), meio:'pix'}]};
+    await T.lancarTexto('estacionamento 20 viagem sol'); await new Promise(r => setTimeout(r, 400)); const e = S.lanc.find(l => l.desc === 'Estacionamento');
+    return {a, c, nI, eItem:e && e.objItem, eObj:e && e.objId}; });
+  ok(r.a.s3.gasto === 100 && r.a.s1.teto === 1000 && r.a.s2.teto === 500, `gasto sem item entra em Imprevistos e não mexe nos outros (Imprevistos ${r.a.s3.gasto} de ${r.a.s3.teto})`);
+  ok(r.c.s1.teto === 900 && r.c.s2.teto === 450 && r.c.pode === 1350, `o que passou de Imprevistos (150) sai dos outros, proporcional ao que falta (Hospedagem ${r.c.s1.teto}, Passeios ${r.c.s2.teto})`);
+  ok(r.eObj !== 'obj-sol' || r.eItem === 's3', `gasto da viagem escrito sem item que combine vai para Imprevistos (${r.eObj}/${r.eItem})`);
+  ok(!erros.length, `imprevistos: sem erro na página${erros.length ? ' → ' + erros[0] : ''}`); await p.close();
+}
+
 // 4) Datas escritas no chat
 async function datasChat(b) {
   const {p, erros} = await abrir(b, '2026-11-22', 1500);
@@ -1055,6 +1078,7 @@ async function telas(b) {
     secao('Linha da viagem de cada gasto'); await linhasViagem(b);
     secao('Guardado cobre mês negativo'); await guardadoCobre(b);
     secao('Cheque especial até o dinheiro entrar'); await chequeEspecial(b);
+    secao('Viagem: não previsto vai para Imprevistos'); await imprevistosViagem(b);
     secao('Datas no chat'); await datasChat(b);
     secao('Reserva do carro'); await reserva(b);
     secao('Mudar valor no mês seguinte'); await mudarMes(b);
