@@ -17,7 +17,7 @@ function montar() {
   // funções que os testes usam direto
   const nomes = ['S', 'render', 'fluxo', 'projMes', 'podeGastar', 'saldoHoje', 'apertoTxt', 'chequeCfg', 'saldoVAHoje', 'ajusteMes', 'partesMes', 'linhaMes', 'guardadoMesAMes', 'objGuardado', 'objFalta',
     'fixoPagoPor', 'pagoFixo', 'criarLanc', 'movObj', 'lancDePendente', 'parseRapido', 'lancarTexto', 'resHTML', 'efeitoTxt', 'diaDiaBase', 'eventosFuturos', 'ymNow', 'hoje', 'colchao', 'isVARec', 'valorFixo', 'folgaInfo', 'itensMes', 'mediaPool', 'ehPool', 'cartaoPrincipal', 'enviarChat', 'alertasMes',
-    'comidaMes', 'proxAperto', 'impItem', 'inteiros', 'repartir', 'avisosHoje', 'objTetos', 'saveCfg', 'difCfg', 'projPool', 'tetoDia', 'destinoExtras', 'extrasMes', 'destinoMes', 'calcTeto', 'resumoWhats', 'tetoPct', 'dividirPct', 'objResumo', 'objRestante', 'datasQuando', 'diasViagem', 'periodoViagem', 'viagemHoje', 'cobreGuardado', 'valeViagem', 'recoViagem'];
+    'comidaMes', 'proxAperto', 'impItem', 'mesFatura', 'cartaoPrincipal', 'processarCapturas', 'inteiros', 'repartir', 'avisosHoje', 'objTetos', 'saveCfg', 'difCfg', 'projPool', 'tetoDia', 'destinoExtras', 'extrasMes', 'destinoMes', 'calcTeto', 'resumoWhats', 'tetoPct', 'dividirPct', 'objResumo', 'objRestante', 'datasQuando', 'diasViagem', 'periodoViagem', 'viagemHoje', 'cobreGuardado', 'valeViagem', 'recoViagem'];
   const i = app.lastIndexOf('})();'); if (i < 0) throw new Error('não achei o fim do app');
   const comT = app.slice(0, i) + `window.__T = {${nomes.join(', ')}};\n` + app.slice(i);
   const html = `<!doctype html><html><head><meta charset=utf8></head><body><script>window.__SEED=${seed}</script><script>${mock}</script>${comT}`;

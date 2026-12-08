@@ -1012,7 +1012,7 @@ async function mudarTexto(b) {
 //     parcelas (inclusive as adiantadas, com data lá na frente) ficam no mês da fatura, num grupo à parte
 async function lancMes(b) {
   const {p, erros} = await abrir(b, '2026-12-08');
-  const lista = m => p.evaluate(async m => { const T = window.__T, S = T.S; S.mes = m; S.filtro = {}; S.extVer = 'lanc'; location.hash = '#extrato'; await new Promise(r => setTimeout(r, 300)); T.render(); return document.querySelector('#ext-list').innerText; }, m);
+  const lista = m => p.evaluate(async m => { const T = window.__T, S = T.S; if (location.hash !== '#extrato') { location.hash = '#extrato'; await new Promise(r => setTimeout(r, 400)); } S.mes = m; S.filtro = {}; S.extVer = 'lanc'; T.render(); await new Promise(r => setTimeout(r, 100)); S.mes = m; T.render(); return document.querySelector('#ext-list').innerText; }, m);
   await p.evaluate(() => { const S = window.__T.S, c = S.cartoes[0].id;
     S.lanc.push({id:'tx-nov', tipo:'despesa', valor:41.11, desc:'Compra de novembro no cartão', cat:'Compras', data:'2026-11-20', mes:'2026-12', meio:'credito', cartaoId:c, nparc:1},
       {id:'tx-dez', tipo:'despesa', valor:42.22, desc:'Pix de dezembro', cat:'Compras', data:'2026-12-05', mes:'2026-12', meio:'pix', nparc:1},
@@ -1025,6 +1025,34 @@ async function lancMes(b) {
   ok(/Parcelas na fatura de dez\/26/i.test(dez) && /Parcelado antigo/.test(dez) && /Parcela adiantada/.test(dez) && /adiantada/.test(dez), 'parcelas (e a adiantada) ficam em dezembro, no grupo "Parcelas na fatura"');
   ok(!/Parcela adiantada/.test(mar) && !/Parcelado antigo/.test(out), 'a parcela adiantada não aparece em março, nem a parcela em outubro');
   ok(!erros.length, `lançamentos do mês: sem erro na página${erros.length ? ' → ' + erros[0] : ''}`); await p.close();
+}
+
+// 13) Lançar sozinho pelas notificações do banco: o leitor entende o texto (compra, Pix, vale, avisos ignorados);
+//     o app completa o cartão, a fatura e a categoria, e junta com o que já foi lançado à mão
+async function capturaBanco(b) {
+  const {lerNotificacao: L} = await import(require('url').pathToFileURL(require('path').join(__dirname, '..', 'app', 'lib', 'notificacao.js')).href);
+  let r = L({app:'Nubank', titulo:'Compra aprovada', texto:'Compra de R$ 45,90 APROVADA em PADARIA PAO QUENTE para o cartão com final 1234.'});
+  ok(r.tipo === 'despesa' && r.valor === 45.9 && r.meio === 'credito' && r.final === '1234' && r.desc === 'Padaria Pao Quente', `compra no crédito do Nubank: ${JSON.stringify(r)}`);
+  r = L({app:'Nubank', titulo:'Pix recebido', texto:'Você recebeu um Pix de R$ 80,10 de Fulana de Tal.'});
+  ok(r.tipo === 'receita' && r.valor === 80.1 && r.meio === 'pix', 'Pix recebido vira entrada');
+  r = L({app:'Nubank', titulo:'Pix enviado', texto:'Você enviou um Pix de R$ 50,00 para Maria da Silva.'});
+  ok(r.tipo === 'despesa' && r.meio === 'pix' && r.desc === 'Maria da Silva', 'Pix enviado vira gasto na conta');
+  r = L({app:'Pluxee', titulo:'Compra realizada', texto:'Compra aprovada de R$ 30,00 em RESTAURANTE SABOR. Saldo disponível: R$ 500,00'});
+  ok(r.valor === 30 && r.meio === 'va', 'vale: pega o valor da compra (não o saldo) e sai do vale');
+  ok(['Sua fatura fechou|A fatura de R$ 1.200,00 vence dia 01/01.', 'Compra recusada|Compra de R$ 300,00 recusada em LOJA X.', 'Pix agendado|Seu Pix de R$ 200,00 para Ana está agendado para 10/12.']
+    .every(x => L({app:'Nubank', titulo:x.split('|')[0], texto:x.split('|')[1]}).ignorar), 'fatura, compra recusada e Pix agendado não viram lançamento');
+  const {p, erros} = await abrir(b, '2026-12-08');
+  const grava = (id, d) => p.evaluate(async ([id, d]) => { const db = await window.claude.use('db'); await db.collection('lanc').doc(id).set(d); await new Promise(r => setTimeout(r, 900)); await window.__T.processarCapturas(); await new Promise(r => setTimeout(r, 600)); }, [id, d]);
+  const cap = (app, valor, desc, meio, extra = {}) => ({tipo:'despesa', valor, desc, data:'2026-12-08', mes:'2026-12', meio, nparc:1, cat:'Outros', revisar:true, cap:{app, titulo:'', texto:'', banco:'nubank', final:'', em:'2026-12-08T15:00:00.000Z'}, criado:'2026-12-08T15:00:00.000Z', ...extra});
+  await grava('cap-a1', cap('Nubank', 45.9, 'Padaria Pao Quente', 'credito'));
+  let l = await p.evaluate(() => { const T = window.__T, x = T.S.lanc.find(y => y.id === 'cap-a1'), c = T.cartaoPrincipal(); return x && {cartaoId:x.cartaoId, mes:x.mes, ok:x.cap.ok, rev:x.revisar, cat:x.cat, esp:c && c.id, mesEsp:c && T.mesFatura('2026-12-08', c)}; });
+  ok(l && l.ok && l.rev && l.cartaoId && l.cartaoId === l.esp && l.mes === l.mesEsp, `compra no crédito vai para o cartão principal, na fatura certa (${l && l.mes}), e fica para revisar`);
+  await p.evaluate(async () => { await window.__T.criarLanc({tipo:'despesa', valor:33.33, desc:'Mercado do bairro', cat:'Mercado', data:'2026-12-08', meio:'pix', nparc:1}); }); await p.waitForTimeout(400);
+  await grava('cap-a2', cap('Nubank', 33.33, 'Mercado Bairro Ltda', 'pix', {criado:'2026-12-08T23:00:00.000Z', cap:{app:'Nubank', titulo:'', texto:'', banco:'nubank', final:'', em:'2026-12-08T23:00:00.000Z'}}));
+  ok(await p.evaluate(() => !window.__T.S.lanc.some(y => y.id === 'cap-a2') && window.__T.S.lanc.filter(y => y.valor === 33.33).length === 1), 'o que já foi lançado à mão não duplica: a notificação é juntada');
+  await p.evaluate(() => { location.hash = '#hoje'; window.__T.render(); }); await p.waitForTimeout(300);
+  ok(/chegou pela notificação/.test(await p.evaluate(() => (document.querySelector('#cap-hoje') || {}).textContent || '')), 'a tela Hoje avisa que chegou lançamento pela notificação para conferir');
+  ok(!erros.length, `captura: sem erro na página${erros.length ? ' → ' + erros[0] : ''}`); await p.close();
 }
 
 // 11) Mais de um controle no mesmo e-mail (ex.: ver o da família e cuidar da casa da mãe): o topo mostra qual está aberto e o menu troca,
@@ -1111,6 +1139,7 @@ async function telas(b) {
     secao('Mudar o projetado na hora'); await projManual(b);
     secao('Mudar pelo texto (chat)'); await mudarTexto(b);
     secao('Lançamentos do mês'); await lancMes(b);
+    secao('Lançar sozinho pelas notificações'); await capturaBanco(b);
     secao('Mais de um controle no mesmo e-mail'); await controles(b);
     secao('Controle de cliente e aviso de mês apertado'); await controleCliente(b);
     secao('Telas'); await telas(b);

@@ -146,6 +146,11 @@
       whats: () => ({numero:casa && casa.whatsapp || '', temChave:!!(casa && casa.temChaveWhats), ligado:!casa || casa.lembretes !== false}),
       setWhats: async (numero, chave, ligado) => { const r = await api('POST', '/api/casa', {acao:'whats', numero, chave, lembretes:ligado}); casa = r.casa; },
       testarWhats: () => api('POST', '/api/casa', {acao:'testarWhats'}),
+      // lançar sozinho pelas notificações do banco: a chave aparece uma vez (o servidor guarda só o hash)
+      captura: () => !!(casa && casa.temCaptura),
+      gerarCaptura: async () => { const r = await api('POST', '/api/casa', {acao:'captura'}); casa = r.casa; return r.chave; },
+      desligarCaptura: async () => { const r = await api('POST', '/api/casa', {acao:'captura', desligar:true}); casa = r.casa; },
+      testarCaptura: (titulo, texto, app) => api('POST', '/api/captura?teste=1', {titulo, texto, app}),
       // controles de que a pessoa faz parte (ex.: o da família e o da casa da mãe) e trocar entre eles
       casas: () => (eu && eu.casas || []).slice(),
       casaAtual: () => casa ? {id:casa.id, nome:((eu && eu.casas || []).find(c => c.id === casa.id) || {}).nome || ''} : null,

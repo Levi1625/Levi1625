@@ -1097,6 +1097,8 @@ function vHoje() {
   const dia = new Date().toLocaleDateString('pt-BR', {weekday:'long', day:'numeric', month:'long'});
   const ctlAb = window.__casa && window.__casa.casas && window.__casa.casas().length > 1 && window.__casa.casaAtual ? (window.__casa.casaAtual() || {}).nome : '';
   let h = `<header class="hd2"><span class="av">${esc((nome || 'B').charAt(0).toUpperCase())}</span><span class="tx"><small>${esc(dia.charAt(0).toUpperCase() + dia.slice(1))}${ctlAb ? ` · <button class="lnk" data-a="menu" style="font-size:inherit;padding:0">${esc(ctlAb)} ▾</button>` : ''}</small><b>Oi${nome ? ', ' + esc(nome) : ''}</b></span>${olhoBtn()}<button class="rb" data-a="menu" aria-label="Menu">${svgI('M4 7h16M4 12h16M4 17h16')}</button></header>` + exBanner();
+  const capRev = soVer() ? 0 : S.lanc.filter(l => l.revisar && l.cap).length;   // chegaram pela notificação do banco e ainda não foram conferidos
+  if (capRev) h += `<a href="#extrato" class="pill" id="cap-hoje" style="display:inline-flex;margin:0 0 10px;text-decoration:none">${capRev} lançamento${capRev > 1 ? 's chegaram' : ' chegou'} pela notificação · conferir ›</a>`;
   if (sh == null) h += `<section class="hj-card s-info" id="comecar"><p class="hj-l"><b>Comece em 5 minutos:</b> quanto tem na conta, o salário, o vale e a comida, as contas fixas, o que já tem guardado e como quer guardar. Aí eu calculo quanto dá para gastar por mês, dividido por categoria, e por dia.</p><div class="row" style="margin-top:10px">${soVer() ? '<span class="small">Quem cuida do controle ainda vai preencher.</span>' : '<button class="btn pri" data-a="onb">Começar</button>'}</div></section>`;
   else {
     const pg = podeGastar(), vd = vaDuracao(), gd = totalGuardado();
@@ -2671,8 +2673,8 @@ function insights(r, med) {
 function revisarHTML() {
   const rev = S.lanc.filter(l => l.revisar).sort((a, b) => (b.data || '').localeCompare(a.data || ''));
   if (!rev.length) return '';
-  return `<section class="sec2" style="background:var(--warn-soft);box-shadow:none"><div class="sec2-h"><h2>Para revisar<span class="cnt">${rev.length}</span></h2>${soVer() ? '' : '<button class="btn sm pri" data-a="revTodos">Confirmar todos</button>'}</div><p class="small" style="margin-bottom:6px">Vieram de print ou foto e a IA escolheu a categoria. Toque no item para mudar, ou em ✓ se estiver certo.</p>
-    ${rev.slice(0, 12).map(l => `<div class="ri" style="background:var(--surface);border-radius:14px;padding:8px 10px;margin-top:6px;border:0">${catIco(l.cat, l.tipo, 'sm')}<button class="tx" data-a="editLanc" data-id="${l.id}" style="border:0;background:none;text-align:left;padding:0;font:inherit;color:inherit;cursor:pointer"><span class="t1">${esc(l.desc)}</span><span class="t2">${esc(l.cat)} · ${esc(lugarDe(l))} · ${dCurto(l.data)}</span></button><span class="v num">${brl0(l.valor)}</span><button class="okb" data-a="revOk" data-id="${l.id}" aria-label="Confirmar ${esc(l.desc)}">${svgI('M5 12l5 5 9-10', 16)}</button></div>`).join('')}${rev.length > 12 ? `<p class="small muted" style="margin-top:6px">e mais ${rev.length - 12}…</p>` : ''}</section>`;
+  return `<section class="sec2" style="background:var(--warn-soft);box-shadow:none"><div class="sec2-h"><h2>Para revisar<span class="cnt">${rev.length}</span></h2>${soVer() ? '' : '<button class="btn sm pri" data-a="revTodos">Confirmar todos</button>'}</div><p class="small" style="margin-bottom:6px">Chegaram sozinhos (notificação do banco, print ou foto) e o app escolheu a categoria. Toque no item para mudar, ou em ✓ se estiver certo.</p>
+    ${rev.slice(0, 12).map(l => `<div class="ri" style="background:var(--surface);border-radius:14px;padding:8px 10px;margin-top:6px;border:0">${catIco(l.cat, l.tipo, 'sm')}<button class="tx" data-a="editLanc" data-id="${l.id}" style="border:0;background:none;text-align:left;padding:0;font:inherit;color:inherit;cursor:pointer"><span class="t1">${esc(l.desc)}</span><span class="t2">${esc(l.cat)} · ${esc(lugarDe(l))} · ${dCurto(l.data)}${l.cap ? ' · pela notificação' : ''}</span></button><span class="v num">${brl0(l.valor)}</span><button class="okb" data-a="revOk" data-id="${l.id}" aria-label="Confirmar ${esc(l.desc)}">${svgI('M5 12l5 5 9-10', 16)}</button></div>`).join('')}${rev.length > 12 ? `<p class="small muted" style="margin-top:6px">e mais ${rev.length - 12}…</p>` : ''}</section>`;
 }
 A.revTodos = async el => { el.disabled = true; try { for (const l of S.lanc.filter(x => x.revisar)) await put(COLS.lanc, l.id, {...strip(l), revisar:null}); toast('Tudo confirmado'); } catch (_) { el.disabled = false; } };
 function vExtrato() {
@@ -3246,7 +3248,7 @@ function vAjustes() {
   <section class="card"><div class="card-h"><div><h2>Categorias</h2><p>Palavras-chave fazem a categorização automática. O app também aprende com as suas correções.</p></div></div>
     <div class="list">${catsDesp().map((c, i) => `<button class="li" data-a="editCat" data-i="${i}"><span class="ic" style="background:color-mix(in srgb, ${GRUPOS[c.g]?.c || 'var(--muted)'} 14%, var(--surface));color:${GRUPOS[c.g]?.c || 'var(--muted)'}">${catInicial(c.n)}</span><span class="tx"><span class="t1">${esc(c.n)}</span><span class="t2">${esc(GRUPOS[c.g]?.n || '')} · ${esc(String(c.k || '').split(',').slice(0, 5).join(', '))}</span></span></button>`).join('')}</div>
     <div class="form-actions"><button class="btn" data-a="editCat" data-i="-1">+ Nova categoria</button></div></section>
-  ${window.__casa ? casaHTML() + (ehDono() ? whatsHTML() : '') : ''}${instalarHTML(true)}
+  ${window.__casa ? casaHTML() + (ehDono() ? whatsHTML() : '') + (soVer() ? '' : capturaHTML()) : ''}${instalarHTML(true)}
   ${window.__admin ? '<section class="card" style="margin-bottom:16px"><div class="card-h"><div><h2>Clientes</h2><p>Só você vê: libere, pause ou tire pessoas que usam o app, cada uma com o próprio controle.</p></div></div><button class="btn pri" data-a="clientes">Abrir clientes</button></section>' : ''}
   <section class="card"><div class="card-h"><div><h2>Backup e importação</h2><p>${window.__casa ? 'Seus dados ficam salvos no servidor do app e no celular.' : 'Seus dados ficam salvos na sua conta Claude.'} Faça um backup de vez em quando.</p></div></div>
     <div class="row"><button class="btn" data-a="exportJSON">Baixar backup (.json)</button><button class="btn" data-a="restaurarJSON">Restaurar backup (.json)</button><button class="btn" data-a="exportCSV">Baixar lançamentos (.csv)</button><button class="btn" data-a="importarExtrato">Importar extrato do banco</button><button class="btn" data-a="importar">Importar planilha (CSV)</button></div>
@@ -5134,6 +5136,72 @@ function whatsHTML() {
 }
 F.whats = async fm => { try { await window.__casa.setWhats(fm.numero.value, fm.chave.value, fm.ligado.checked); toast('Lembretes salvos'); render(); } catch (e) { toast(e?.message || 'Não consegui salvar.'); } };
 A.testarWhats = async el => { el.disabled = true; try { await window.__casa.testarWhats(); toast('Teste enviado: confira o WhatsApp'); } catch (e) { toast(e?.message || 'Não consegui enviar.'); } el.disabled = false; };
+/* ---------- LANÇAR SOZINHO PELAS NOTIFICAÇÕES DO BANCO (o celular manda para /api/captura) ---------- */
+function capturaHTML() {
+  const lig = window.__casa.captura && window.__casa.captura(), url = location.origin + '/api/captura';
+  const corpo = '{"app":"[not_app_name]","titulo":"[not_title]","texto":"[notification]"}';
+  return `<section class="card" style="margin-bottom:16px" id="cap-sec"><div class="card-h"><div><h2>Lançar sozinho pelas notificações</h2><p>Comprou no cartão, mandou ou recebeu um Pix: o celular passa a notificação do banco para o app, que lança na hora (com categoria, cartão e fatura) e deixa em <b>Para revisar</b>. Se você já tinha lançado à mão, ele junta os dois. Nunca pede senha do banco.</p></div><span class="pill ${lig ? 'ok' : ''}">${lig ? 'ligado' : 'desligado'}</span></div>
+    <div id="cap-chave"></div>
+    <details${lig ? '' : ' open'}><summary class="small" style="cursor:pointer;color:var(--accent);font-weight:600">Android: como ligar (uma vez só, uns 5 minutos)</summary><ol class="small" style="margin:8px 0;padding-left:18px;line-height:1.5">
+      <li>Toque em <b>Gerar chave</b> aqui embaixo e deixe esta tela aberta.</li>
+      <li>Instale o <b>MacroDroid</b> (grátis, na Play Store) e abra. Dê a permissão de <b>acesso às notificações</b> que ele pedir.</li>
+      <li><b>Adicionar macro</b> › Gatilhos › <b>Notificação</b> › <b>Notificação recebida</b> › escolha os apps: Nubank, o app do vale (Pluxee, Alelo, Caju…) e outros bancos que você usa.</li>
+      <li>Ações › <b>Web</b> (Conectividade) › <b>Requisição HTTP</b>. Método <b>POST</b>. URL: o endereço daqui. Em <b>Cabeçalhos</b>, adicione <b>x-chave</b> com a sua chave. Em <b>Corpo</b> (tipo application/json), cole o texto do botão "Copiar corpo".</li>
+      <li>Salve a macro. Em Ajustes do Android › Bateria, deixe o MacroDroid <b>sem restrição</b>, para ele não ser fechado.</li>
+      <li>Faça um Pix de R$ 0,01 para você mesmo ou espere a próxima compra: em segundos aparece em Lançamentos › Para revisar.</li></ol></details>
+    <details><summary class="small" style="cursor:pointer;color:var(--accent);font-weight:600">iPhone: pelo app Atalhos</summary><ol class="small" style="margin:8px 0;padding-left:18px;line-height:1.5">
+      <li>Atalhos › <b>Automação</b> › Nova › <b>Transação</b> (compras com o cartão na Carteira do iPhone) › Executar imediatamente.</li>
+      <li>Ação <b>Obter conteúdo de URL</b>: o endereço daqui, método POST, cabeçalho <b>x-chave</b> com a chave, corpo JSON com <b>app</b> = Carteira, <b>titulo</b> = Compra e <b>texto</b> = R$ (Valor) em (Comerciante).</li>
+      <li>O iPhone não deixa ler a notificação de outros apps: Pix e compras fora da Carteira continuam pelo chat ou pelo Lançar.</li></ol></details>
+    ${ehDono() ? `<div class="row" style="flex-wrap:wrap;gap:8px;margin-top:8px"><button class="btn ${lig ? '' : 'pri'}" data-a="capGerar">${lig ? 'Gerar outra chave' : 'Gerar chave'}</button>${lig ? '<button class="btn dang" data-a="capDesligar">Desligar</button>' : ''}</div>` : '<p class="small muted">Só o dono do controle gera a chave.</p>'}
+    <form class="form" data-f="capTeste" style="gap:6px;margin-top:12px"><label class="fld"><span>Testar: cole o texto de uma notificação do banco</span><textarea name="t" rows="2" placeholder="Ex.: Compra de R$ 45,90 APROVADA em PADARIA X para o cartão com final 1234."></textarea></label><button class="btn sm" type="submit">Ver o que o app entende</button><div id="cap-res" class="small"></div></form>
+    <input type="hidden" id="cap-url" value="${esc(url)}"><input type="hidden" id="cap-corpo" value="${esc(corpo)}"></section>`;
+}
+const copiar = async (t, msg) => { try { await navigator.clipboard.writeText(t); toast(msg || 'Copiado'); } catch (_) { prompt('Copie:', t); } };
+A.capGerar = async el => {
+  if (window.__casa.captura() && !confirm('Gerar outra chave? A chave antiga para de funcionar: troque no MacroDroid ou no Atalhos.')) return;
+  el.disabled = true;
+  try { const k = await window.__casa.gerarCaptura(), url = $('#cap-url').value;
+    $('#cap-chave').innerHTML = `<div class="gi" style="background:var(--warn-soft);margin-bottom:8px"><b>Sua chave</b> (aparece só agora: copie para o MacroDroid ou o Atalhos)<div class="num" style="word-break:break-all;margin:6px 0;font-size:.85rem">${esc(k)}</div>
+      <div class="row" style="flex-wrap:wrap;gap:6px"><button class="btn sm pri" data-a="capCopiar" data-t="${esc(k)}">Copiar chave</button><button class="btn sm" data-a="capCopiar" data-t="${esc(url)}">Copiar endereço</button><button class="btn sm" data-a="capCopiar" data-t="${esc($('#cap-corpo').value)}">Copiar corpo</button></div>
+      <p class="small muted" style="margin:6px 0 0">Endereço: ${esc(url)} · Cabeçalho: x-chave</p></div>`;
+    toast('Chave gerada'); } catch (e) { toast(e?.message || 'Não consegui gerar.'); }
+  el.disabled = false; };
+A.capCopiar = el => copiar(el.dataset.t);
+A.capDesligar = async el => { if (!confirm('Desligar? O celular para de lançar sozinho.')) return; el.disabled = true; try { await window.__casa.desligarCaptura(); toast('Desligado'); render(); } catch (e) { toast(e?.message || 'Não consegui.'); el.disabled = false; } };
+F.capTeste = async fm => { const t = fm.t.value.trim(); if (!t) return; const out = $('#cap-res'); out.textContent = 'Lendo…';
+  try { const r = (await window.__casa.testarCaptura('', t, '')).entendi || {};
+    out.innerHTML = r.ignorar ? `Não lançaria: ${esc(r.ignorar)}.` : `Lançaria: <b>${r.tipo === 'receita' ? 'entrada' : 'gasto'} de ${brl(r.valor)}</b> · ${esc(r.desc)} · ${esc(r.meio === 'credito' ? 'no crédito' + (r.final ? ' (final ' + r.final + ')' : '') : MEIOS[r.meio] || r.meio)}${r.tipo === 'despesa' ? ` · categoria: ${esc(autoCat(r.desc, 'despesa') || 'a IA escolhe')}` : ''}.`; }
+  catch (e) { out.textContent = e?.message || 'Não consegui testar.'; } };
+// Cada lançamento que chegou pela notificação ganha o que o servidor não sabe: cartão e mês da fatura, categoria do jeito da casa.
+// Se você já tinha lançado à mão (mesmo valor, até 1 dia de diferença), ou a mesma compra chegou por outro app (carteira e banco), fica um só.
+const _capFeito = new Set();
+const capDup = (l, o) => o.id !== l.id && o.tipo === l.tipo && Math.abs(+o.valor - +l.valor) < 0.01 && o.data && l.data &&
+  (!o.cap ? Math.abs(new Date(o.data + 'T12:00') - new Date(l.data + 'T12:00')) <= 864e5 && !(o.criado && l.criado && o.criado > l.cap.em)
+    : o.cap.ok && o.data === l.data && o.cap.app !== l.cap.app && Math.abs(new Date(o.cap.em) - new Date(l.cap.em)) <= 30 * 6e4);
+function completarCaptura(l) {
+  const cp = l.cap || {}, o = {};
+  if (l.meio === 'credito') {
+    const c = S.cartoes.find(x => cp.final && String(x.final || '') === cp.final) || (cp.banco && cp.banco !== 'wallet' ? S.cartoes.find(x => norm(x.nome).includes(cp.banco)) : null) || cartaoPrincipal();
+    if (c) { o.cartaoId = c.id; o.mes = mesFatura(l.data, c); } else o.meio = 'debito';
+  }
+  const cat = autoCat(l.desc, l.tipo);
+  if (cat) o.cat = cat; else if (l.meio === 'va' && l.tipo !== 'receita') o.cat = 'Restaurantes e lanches';
+  return o;
+}
+async function processarCapturas() {
+  if (soVer() || !S.canWrite || !Object.keys(COLS).every(k => S.loaded[k])) return;
+  for (const l of S.lanc.filter(x => x.cap && !x.cap.ok && !_capFeito.has(x.id))) {
+    _capFeito.add(l.id);
+    try {
+      const d = S.lanc.find(o => capDup(l, o));
+      if (d) { await del(COLS.lanc, l.id); toast(`${brl(l.valor)} ${l.desc}: já estava lançado`); continue; }
+      const o = completarCaptura(l);
+      await put(COLS.lanc, l.id, {...strip(l), ...o, cap:{...l.cap, ok:true}});
+      if (!o.cat) aiCategorizar(l.id, l.desc, l.tipo);
+    } catch (_) { _capFeito.delete(l.id); }
+  }
+}
 async function clientesHTML() {
   const r = await window.__admin.listar(), cs = r.casas || [];
   const lin = c => `<div class="gi"><div class="row" style="justify-content:space-between;gap:8px"><b>${esc(c.cliente || c.dono)}${c.minha ? ' <span class="pill">você</span>' : ''}</b><span class="pill ${c.pausado ? 'bad' : c.ativos ? 'ok' : ''}">${c.pausado ? 'pausado' : c.ativos ? 'ativo' : 'convite enviado'}</span></div>
@@ -5281,7 +5349,7 @@ async function init() {
   let first = 0; const total = Object.keys(COLS).length + 1;
   const done = (k, snap) => { if (!S.loaded[k] && !snap.metadata.fromCache) { S.loaded[k] = true; first++; if (first >= total) { clearTimeout(timer); setSync('ok', 'Sincronizado'); } } };
   Object.entries(COLS).forEach(([k, col]) => {
-    db.collection(col).onSnapshot(snap => { S[k] = snap.docs.map(d => ({id:d.id, ...d.data()})); if (k === 'lanc') { _learn = null; atualizarNomes(); } done(k, snap); render(); if (!snap.metadata.fromCache) setTimeout(autoCredito, 400); },
+    db.collection(col).onSnapshot(snap => { S[k] = snap.docs.map(d => ({id:d.id, ...d.data()})); if (k === 'lanc') { _learn = null; atualizarNomes(); } done(k, snap); render(); if (!snap.metadata.fromCache) { setTimeout(autoCredito, 400); setTimeout(processarCapturas, 600); } },
       e => { console.error(col, e); setSync('err', 'Erro ao sincronizar'); });
   });
   db.doc(P + 'config/geral').onSnapshot(snap => { S.cfg = snap.exists ? {...snap.data()} : {}; S.cfgOk = !!snap.exists; done('cfg', snap); render(); }, e => console.error('cfg', e));

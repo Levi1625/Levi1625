@@ -25,7 +25,9 @@ export async function banco(env) {
       "CREATE INDEX IF NOT EXISTS ia_log_casa ON ia_log (casa, quando)",
       "CREATE TABLE IF NOT EXISTS ajustes_app (chave TEXT PRIMARY KEY, valor TEXT)",
       // controle aberto em cada aparelho (quem participa de mais de um controle troca no menu)
-      "ALTER TABLE sessoes ADD COLUMN casa TEXT"]) {
+      "ALTER TABLE sessoes ADD COLUMN casa TEXT",
+      // chave (hash) para o celular lançar sozinho pelas notificações do banco (/api/captura)
+      "ALTER TABLE casas ADD COLUMN captura TEXT"]) {
       try { await env.DB.prepare(sql).run(); } catch (_) { /* coluna já existe */ }
     }
     pronto = true;
@@ -36,6 +38,7 @@ export async function banco(env) {
 export const normEmail = (e) => String(e || "").trim().toLowerCase();
 const hex = (buf) => [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, "0")).join("");
 export const aleatorio = (n = 24) => hex(crypto.getRandomValues(new Uint8Array(n)));
+export const sha = async (t) => hex(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(String(t))));
 
 // PBKDF2 com 20 mil voltas: o Cloudflare Workers tem limite de tempo de CPU por pedido, e mais voltas derrubariam o login.
 // A proteção contra adivinhar a senha vem junto: senha nova com 8 ou mais, trava de 15 minutos depois de 8 erros (entrar.js)
@@ -128,7 +131,7 @@ export async function lerCasa(db, id) {
     for (const u of r.results || []) nomes[u.email] = u.nome || u.email.split("@")[0];
   }
   return { id: c.id, dono: c.dono, membros, papeis: Object.fromEntries(membros.map((e) => [e, papelDe(c, e)])), ia: c.ia !== 0, uso: JSON.parse(c.uso || "{}"), nomes,
-    whatsapp: c.whatsapp || "", temChaveWhats: !!c.callmebot, lembretes: c.lembretes !== 0, pausado: !!c.pausado, iaLimite: c.ia_limite == null ? null : +c.ia_limite, cliente: c.cliente || "" };
+    whatsapp: c.whatsapp || "", temChaveWhats: !!c.callmebot, lembretes: c.lembretes !== 0, temCaptura: !!c.captura, pausado: !!c.pausado, iaLimite: c.ia_limite == null ? null : +c.ia_limite, cliente: c.cliente || "" };
 }
 
 export async function casaDoEmail(db, email) {

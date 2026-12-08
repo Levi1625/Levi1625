@@ -1,6 +1,7 @@
-// POST /api/casa {acao: "add" | "remove" | "novaSenha" | "papel" | "ia" | "whats" | "testarWhats", email?, valor?}
+// POST /api/casa {acao: "add" | "remove" | "novaSenha" | "papel" | "ia" | "whats" | "testarWhats" | "captura", email?, valor?}
+// "captura": gera a chave do celular para lançar pelas notificações (mostrada uma vez; guardamos só o hash). {desligar:true} apaga.
 // Só o dono da casa (quem criou) pode mexer nas pessoas e nos ajustes. Ninguém tira o dono.
-import { json, banco, sessao, lerCasa, normEmail, mesmaOrigem, enviarWhats, PAPEIS, casasDoEmail } from "../../lib/server.js";
+import { json, banco, sessao, lerCasa, normEmail, mesmaOrigem, enviarWhats, PAPEIS, casasDoEmail, aleatorio, sha } from "../../lib/server.js";
 export async function onRequestPost({ request, env }) {
   if (!mesmaOrigem(request)) return json({ erro: "Origem inválida." }, 403);
   const s = await sessao(request, env); if (!s) return json({ erro: "Entre no app." }, 401); if (s.pausado) return json({ erro: "Acesso pausado." }, 403);
@@ -42,6 +43,11 @@ export async function onRequestPost({ request, env }) {
     if (b.limparChave) sets.push("callmebot = NULL");
     await db.prepare(`UPDATE casas SET ${sets.join(", ")} WHERE id = ?`).bind(...vals, s.casa).run();
     return json({ ok: true, casa: await lerCasa(db, s.casa) });
+  } else if (b.acao === "captura") {
+    if (b.desligar) { await db.prepare("UPDATE casas SET captura = NULL, upd = ? WHERE id = ?").bind(Date.now(), s.casa).run(); return json({ ok: true, casa: await lerCasa(db, s.casa) }); }
+    const chave = aleatorio(24);
+    await db.prepare("UPDATE casas SET captura = ?, upd = ? WHERE id = ?").bind(await sha(chave), Date.now(), s.casa).run();
+    return json({ ok: true, chave, casa: await lerCasa(db, s.casa) });
   } else if (b.acao === "testarWhats") {
     const c2 = await db.prepare("SELECT whatsapp, callmebot FROM casas WHERE id = ?").bind(s.casa).first();
     if (!c2 || !c2.whatsapp || !c2.callmebot) return json({ erro: "Salve o número e a chave do CallMeBot primeiro." }, 400);
