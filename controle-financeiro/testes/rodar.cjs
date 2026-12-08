@@ -1008,6 +1008,25 @@ async function mudarTexto(b) {
   ok(!erros.length, `mudar pelo texto: sem erro na página${erros.length ? ' → ' + erros[0] : ''}`); await p.close();
 }
 
+// 12) Lançamentos de um mês mostram o que foi feito naquele mês: compra no cartão de novembro (fatura de dezembro) fica em novembro;
+//     parcelas (inclusive as adiantadas, com data lá na frente) ficam no mês da fatura, num grupo à parte
+async function lancMes(b) {
+  const {p, erros} = await abrir(b, '2026-12-08');
+  const lista = m => p.evaluate(async m => { const T = window.__T, S = T.S; S.mes = m; S.filtro = {}; S.extVer = 'lanc'; location.hash = '#extrato'; await new Promise(r => setTimeout(r, 300)); T.render(); return document.querySelector('#ext-list').innerText; }, m);
+  await p.evaluate(() => { const S = window.__T.S, c = S.cartoes[0].id;
+    S.lanc.push({id:'tx-nov', tipo:'despesa', valor:41.11, desc:'Compra de novembro no cartão', cat:'Compras', data:'2026-11-20', mes:'2026-12', meio:'credito', cartaoId:c, nparc:1},
+      {id:'tx-dez', tipo:'despesa', valor:42.22, desc:'Pix de dezembro', cat:'Compras', data:'2026-12-05', mes:'2026-12', meio:'pix', nparc:1},
+      {id:'tx-p2', tipo:'despesa', valor:43.33, desc:'Parcelado antigo', cat:'Compras', data:'2026-10-25', mes:'2026-12', meio:'credito', cartaoId:c, nparc:10, parc:2, grupo:'gx'},
+      {id:'tx-p5', tipo:'despesa', valor:44.44, desc:'Parcela adiantada', cat:'Compras', data:'2027-03-01', mes:'2026-12', meio:'credito', cartaoId:c, nparc:10, parc:5, grupo:'gx'}); });
+  const dez = await lista('2026-12');
+  const nov = await lista('2026-11'), mar = await lista('2027-03'), out = await lista('2026-10');
+  ok(/Pix de dezembro/.test(dez) && !/Compra de novembro/.test(dez), 'dezembro mostra o Pix de dezembro e não a compra de novembro no cartão');
+  ok(/Compra de novembro/.test(nov), 'a compra no cartão aparece em novembro, quando foi feita');
+  ok(/Parcelas na fatura de dez\/26/i.test(dez) && /Parcelado antigo/.test(dez) && /Parcela adiantada/.test(dez) && /adiantada/.test(dez), 'parcelas (e a adiantada) ficam em dezembro, no grupo "Parcelas na fatura"');
+  ok(!/Parcela adiantada/.test(mar) && !/Parcelado antigo/.test(out), 'a parcela adiantada não aparece em março, nem a parcela em outubro');
+  ok(!erros.length, `lançamentos do mês: sem erro na página${erros.length ? ' → ' + erros[0] : ''}`); await p.close();
+}
+
 // 11) Mais de um controle no mesmo e-mail (ex.: ver o da família e cuidar da casa da mãe): o topo mostra qual está aberto e o menu troca,
 //     inclusive para quem só vê (o botão Abrir funciona no modo "só ver")
 async function controles(b) {
@@ -1091,6 +1110,7 @@ async function telas(b) {
     secao('Crédito previsto só no cartão principal'); await cartaoPrincipal(b);
     secao('Mudar o projetado na hora'); await projManual(b);
     secao('Mudar pelo texto (chat)'); await mudarTexto(b);
+    secao('Lançamentos do mês'); await lancMes(b);
     secao('Mais de um controle no mesmo e-mail'); await controles(b);
     secao('Controle de cliente e aviso de mês apertado'); await controleCliente(b);
     secao('Telas'); await telas(b);

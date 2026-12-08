@@ -90,6 +90,7 @@ Controle financeiro da casa. Respostas ao dono sempre em português, curtas e si
 - **Lançar mostra o efeito antes de gravar** (comida no vale ou na conta, "Pode gastar: antes → depois"). Passou do pode gastar: a confirmação diz **"o mês mais justo cai de X para Y"**.
 - Dívidas, impostos e assinaturas não entram no pode gastar: saem da sobra do mês.
 - Toda confirmação de lançamento mostra o efeito: "Pode gastar: antes → depois" ou o motivo de não mudar (comida, conta fixa, plano, parcelado, agendado, saúde fora da farmácia, fora do dia a dia).
+- **Lançamentos do mês** mostram o que foi feito naquele mês (pela data): compra no cartão aparece no mês da compra, não no da fatura. Parcelas (e parcelas adiantadas, com data lá na frente) aparecem no mês da fatura, no grupo "Parcelas na fatura de …" no fim da lista (`noExtrato`).
 - Valor de entrada ou conta de outro mês: Mês › (o mês) › **Mudar** (só aquele mês ou daqui pra frente).
 - **Comida** (mercado, restaurante, delivery) tem limite próprio e sai do vale. Vale (VA/VR) só paga comida, nunca contas. Comida paga na conta diminui a sobra do mês, não o pode gastar.
 - **Data no futuro = agendado**: não sai da conta até a data. A data escrita na frase manda (a IA não pode trocar por "hoje").
