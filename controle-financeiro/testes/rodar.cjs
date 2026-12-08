@@ -982,6 +982,11 @@ async function mudarTexto(b) {
   ok(!('Lazer' in e.orc), '"volta lazer para a média" tira o valor');
   r = await run('salário de dezembro 3500'); e = await est();
   ok(e.sal[0] === 3500 && e.sal[1] === 3000 && e.n === a.n, `"salário de dezembro 3500" muda só a previsão de dezembro, sem lançar nada (dez ${e.sal[0]} · jan ${e.sal[1]})`);
+  // duas entradas com a mesma palavra ("adiantamento"), mas só uma existe em dezembro: muda essa, sem perguntar e sem lançar gasto
+  await p.evaluate(() => { window.__T.S.fixos.push({id:'tmp-plr', ativo:true, inicio:'2027-03', fim:'2027-03', tipo:'receita', desc:'PLR – adiantamento do salário', valor:900, cat:'Salário', dia:15, meio:'pix'}); });
+  r = await run('salário de dezembro 3600'); e = await est();
+  await p.evaluate(() => { const S = window.__T.S; S.fixos = S.fixos.filter(f => f.id !== 'tmp-plr'); });
+  ok(e.sal[0] === 3600 && e.sal[1] === 3000 && e.n === a.n && !/Qual conta/.test(r), `"salário de dezembro 3600" com outra entrada parecida (só em março) muda o salário de dezembro, sem perguntar e sem lançar (dez ${e.sal[0]})`);
   r = await run('internet 110 a partir de janeiro'); e = await est();
   ok(e.net[0] === 100 && e.net[1] === 110 && e.n === a.n, `"internet 110 a partir de janeiro" muda de janeiro em diante (dez ${e.net[0]} · jan ${e.net[1]})`);
   r = await run('não tem academia em janeiro'); e = await est();

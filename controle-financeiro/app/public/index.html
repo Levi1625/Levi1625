@@ -6,7 +6,7 @@
 <link rel="icon" href="icon-192.png"><link rel="apple-touch-icon" href="icon-180.png">
 <meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Bolso em Dia"><meta name="apple-mobile-web-app-status-bar-style" content="default">
-<script>window.__versao = '07/12 14:33';</script>
+<script>window.__versao = '07/12 23:29';</script>
 <style>*,*::before,*::after{box-sizing:border-box}html,body{margin:0;padding:0}</style>
 <script src="shim.js"></script>
 </head><body>
@@ -3814,7 +3814,8 @@ function cmdProj(txt) {
 // Conta ou entrada fixa num mês: "salário de dezembro 3500", "internet 110 a partir de janeiro", "não tem academia em janeiro", "cancelei a netflix"
 function cmdFixo(txt) {
   const nt = norm(txt); if (RX_PAGO.test(nt)) return null;
-  const fx = achaFixos(txt), vals0 = valoresDoTexto(txt), mes0 = mesDoTexto(nt);
+  const vals0 = valoresDoTexto(txt), mes0 = mesDoTexto(nt); let fx = achaFixos(txt);
+  if (fx.length > 1 && mes0) { const noMes = fixosAtivos(mes0), so = fx.filter(f => noMes.includes(f)); if (so.length) fx = so; }   // "adiantamento de dezembro": só as contas/entradas que existem naquele mês
   if (fx.length > 1 && vals0.length === 1 && mes0) return {t:'escolha', fx:fx.slice(0, 4), v:vals0[0], quando:RX_APARTIR.test(nt) ? 'a_partir' : 'so_mes', mes:mes0};   // mais de uma conta parecida: pergunta qual (nunca lança)
   if (fx.length !== 1) return null; const f = fx[0], vals = vals0, mes = mes0;
   if (!vals.length && mes && /\b(nao tem|nao vai ter|nao vem|nao vai vir|sem|pul\w*|fora)\b/.test(nt)) return {t:'pular', f, mes};
