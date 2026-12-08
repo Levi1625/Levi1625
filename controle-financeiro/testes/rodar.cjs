@@ -1029,6 +1029,26 @@ async function lancMes(b) {
 
 // 13) Lançar sozinho pelas notificações do banco: o leitor entende o texto (compra, Pix, vale, avisos ignorados);
 //     o app completa o cartão, a fatura e a categoria, e junta com o que já foi lançado à mão
+async function whatsFrase() {
+  const url = f => require('url').pathToFileURL(require('path').join(__dirname, '..', 'app', 'lib', f)).href;
+  const {lerFrase: L, ehPergunta: P} = await import(url('frase.js')), C = await import(url('categorias.js'));
+  const app = require('fs').readFileSync(require('path').join(__dirname, '..', 'bolso-em-dia.html'), 'utf8');
+  const lista = nome => { const m = app.match(new RegExp('const ' + nome + ' = (\\[[\\s\\S]*?\\n\\]);')); return m && JSON.stringify(Function('return ' + m[1])()); };
+  ok(lista('CATS_DESP') === JSON.stringify(C.CATS_DESP) && lista('CATS_REC') === JSON.stringify(C.CATS_REC), 'as categorias do servidor (lib/categorias.js) são as mesmas do app');
+  const H = '2026-12-08';
+  let r = L('mercado 45 no vale', H);
+  ok(r.tipo === 'despesa' && r.valor === 45 && r.meio === 'va' && r.data === H && /mercado/i.test(r.desc), `"mercado 45 no vale": ${JSON.stringify(r)}`);
+  r = L('uber 23,50 ontem', H);
+  ok(r.valor === 23.5 && r.data === '2026-12-07', '"ontem" e vírgula nos centavos');
+  r = L('geladeira 1.200 em 10x no crédito', H);
+  ok(r.valor === 1200 && r.nparc === 10 && r.meio === 'credito', '"1.200 em 10x no crédito" vira 10 parcelas no crédito');
+  r = L('farmácia 30 dia 05/12', H);
+  ok(r.data === '2026-12-05' && r.valor === 30, 'a data escrita manda');
+  r = L('recebi 200 de reembolso', H);
+  ok(r.tipo === 'receita' && r.valor === 200, '"recebi" vira entrada');
+  ok(L('oi tudo bem', H) === null, 'sem valor não vira lançamento');
+  ok(P('quanto posso gastar?') && P('quanto gastei de mercado') && !P('mercado 45'), 'pergunta não vira gasto');
+}
 async function capturaBanco(b) {
   const {lerNotificacao: L} = await import(require('url').pathToFileURL(require('path').join(__dirname, '..', 'app', 'lib', 'notificacao.js')).href);
   let r = L({app:'Nubank', titulo:'Compra aprovada', texto:'Compra de R$ 45,90 APROVADA em PADARIA PAO QUENTE para o cartão com final 1234.'});
@@ -1140,6 +1160,7 @@ async function telas(b) {
     secao('Mudar pelo texto (chat)'); await mudarTexto(b);
     secao('Lançamentos do mês'); await lancMes(b);
     secao('Lançar sozinho pelas notificações'); await capturaBanco(b);
+    secao('WhatsApp: entender a frase'); await whatsFrase();
     secao('Mais de um controle no mesmo e-mail'); await controles(b);
     secao('Controle de cliente e aviso de mês apertado'); await controleCliente(b);
     secao('Telas'); await telas(b);

@@ -1,7 +1,7 @@
 // Teste do servidor: um e-mail em mais de um controle (ex.: a parceira vê o controle da família e é dona do controle da casa da mãe).
 // Só e-mails fictícios. Rode com o servidor local num banco novo (pasta temporária), em app/:
 //   npx wrangler@4 pages dev public --d1 DB=bolso-local --persist-to /tmp/bolso-teste --port 8789 --binding EMAILS_PERMITIDOS=dono@teste.com --binding ADMIN_EMAIL=dono@teste.com
-// (para o teste dos lembretes, junte --binding LEMBRETES_CHAVE=chave-teste)
+// (para o teste dos lembretes e do WhatsApp, junte --binding LEMBRETES_CHAVE=chave-teste --binding WA_APP_SECRET=segredo-wa --binding WA_TOKEN=tk --binding WA_PHONE_ID=123 --binding WA_VERIFY=verifica --binding WA_API=http://localhost:9998)
 // e depois: node controle-financeiro/testes/servidor-controles.mjs
 const U = process.env.URL_TESTE || 'http://localhost:8789';
 const R = []; const ok = (c, m) => R.push((c ? 'OK   ' : 'ERRO ') + m);
@@ -103,4 +103,32 @@ ok(capDocs.length === 1 && capDocs[0].data.valor === 45.9 && capDocs[0].data.rev
 r = await cl2('/api/sync?since=0'); ok(!(r.j.docs || []).some(d => /^lanc\/cap-/.test(d.path)), 'outro controle não recebe a captura');
 r = await post(dono2, '/api/casa', {acao:'captura', desligar:true}); ok(r.s === 200 && !r.j.casa.temCaptura && (await capPost(kCap, nt)).s === 401, 'desligar invalida a chave');
 r = await post(dono2, '/api/captura?teste=1', {titulo:'Pix recebido', texto:'Você recebeu um Pix de R$ 80,10 de Fulana.'}); ok(r.s === 200 && r.j.entendi.tipo === 'receita', 'o botão Testar só mostra o que entendeu');
+// WhatsApp de verdade (API da Meta): um servidor falso da Meta na porta 9998 guarda o que o app responde.
+// Precisa das variáveis: --binding WA_APP_SECRET=segredo-wa --binding WA_TOKEN=tk --binding WA_PHONE_ID=123 --binding WA_VERIFY=verifica --binding WA_API=http://localhost:9998
+{
+  const http = await import('node:http'), { createHmac } = await import('node:crypto'), enviados = [];
+  const fake = http.createServer((q, s2) => { let b = ''; q.on('data', c => b += c); q.on('end', () => { try { enviados.push(JSON.parse(b)); } catch (_) {} s2.end('{"ok":true}'); }); }).listen(9998);
+  const wa = async (from, msg, segredo = 'segredo-wa') => { const corpo = JSON.stringify({entry:[{changes:[{value:{messages:[{id:'m' + Math.random(), from, ...msg}]}}]}]});
+    const r = await fetch(U + '/api/whatsapp', {method:'POST', headers:{'content-type':'application/json', 'x-hub-signature-256':'sha256=' + createHmac('sha256', segredo).update(corpo).digest('hex')}, body:corpo});
+    await new Promise(x => setTimeout(x, 1500)); return r.status; };
+  const ult = () => enviados[enviados.length - 1] || {};
+  ok((await fetch(U + '/api/whatsapp?hub.mode=subscribe&hub.verify_token=verifica&hub.challenge=123abc').then(x => x.text())) === '123abc', 'a Meta confirma o endereço com a frase combinada');
+  ok((await wa('5585912345678', {type:'text', text:{body:'oi'}}, 'outro')) === 401, 'pedido sem a assinatura da Meta é recusado');
+  await post(dono2, '/api/casa', {acao:'whats', numero:'5585912345678', lembretes:true});
+  await wa('5511999990000', {type:'text', text:{body:'gastei 10 no uber'}}); ok(/não está ligado/.test((ult().text || {}).body || ''), 'número que não é de nenhum controle: avisa e não lança');
+  await wa('558512345678', {type:'text', text:{body:'gastei 24,90 no uber'}});   // sem o 9 da frente: é o mesmo número
+  const bt = (ult().interactive || {}); const idOk = ((bt.action || {}).buttons || [])[0]?.reply?.id || '';
+  ok(/24,90/.test((bt.body || {}).text || '') && /Transporte/.test((bt.body || {}).text || '') && /^ok:/.test(idOk), 'gasto escrito: mostra o que entendeu (valor, categoria) e pede Confirmar');
+  let sv = await dono2('/api/sync?since=0'); ok(!(sv.j.docs || []).some(d => /^lanc\/wa-/.test(d.path)), 'nada é salvo antes do Confirmar');
+  await wa('558512345678', {type:'interactive', interactive:{type:'button_reply', button_reply:{id:idOk, title:'Confirmar'}}});
+  sv = await dono2('/api/sync?since=0'); const lw = (sv.j.docs || []).find(d => /^lanc\/wa-/.test(d.path));
+  ok(lw && lw.data.valor === 24.9 && lw.data.cat === 'Transporte' && lw.data.origem === 'whatsapp' && /Lançado/.test((ult().text || {}).body || ''), 'Confirmar lança no controle certo e responde');
+  await wa('558512345678', {type:'interactive', interactive:{type:'button_reply', button_reply:{id:idOk, title:'Confirmar'}}});
+  ok(((await dono2('/api/sync?since=0')).j.docs || []).filter(d => /^lanc\/wa-/.test(d.path)).length === 1, 'apertar Confirmar de novo não lança duas vezes');
+  await wa('5585912345678', {type:'text', text:{body:'tênis 300 em 3x no cartão'}}); await wa('5585912345678', {type:'text', text:{body:'sim'}});
+  ok(((await dono2('/api/sync?since=0')).j.docs || []).filter(d => /^lanc\/wa-.*-\d$/.test(d.path)).length === 3, '"sim" escrito também confirma; 3x vira 3 parcelas');
+  await wa('5585912345678', {type:'text', text:{body:'quanto gastei com transporte?'}}); ok(/24,90/.test((ult().text || {}).body || ''), `pergunta: soma do mês na categoria (${((ult().text || {}).body || '').slice(0, 60)})`);
+  r = await cl2('/api/sync?since=0'); ok(!(r.j.docs || []).some(d => /^lanc\/wa-/.test(d.path)), 'outro controle não recebe o que foi lançado pelo WhatsApp');
+  fake.close();
+}
 console.log(R.join('\n')); console.log(R.some(x => x.startsWith('ERRO')) ? '❌ falhou' : '✅ tudo certo'); process.exit(R.some(x => x.startsWith('ERRO')) ? 1 : 0);

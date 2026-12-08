@@ -125,7 +125,7 @@ export function montar(dados, HOJE) {
   return L.join("\n");
 }
 
-async function dadosDaCasa(db, casa) {
+export async function dadosDaCasa(db, casa) {
   const r = await db.prepare("SELECT path, data FROM docs WHERE casa = ? AND del = 0").bind(casa).all();
   const dados = { lanc: [], fixos: [], cartoes: [], emprestimos: [], objetivos: [], config: {} };
   for (const d of r.results || []) { const [col, id] = d.path.split("/"); const x = { id, ...JSON.parse(d.data) }; if (col === "config") dados.config = x; else if (dados[col]) dados[col].push(x); }

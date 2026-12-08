@@ -1,0 +1,36 @@
+// Categorias padrão (cópia das do app, bolso-em-dia.html: CATS_DESP e CATS_REC; o teste rodar.cjs confere que estão iguais).
+// Usadas pelo servidor para pôr categoria no que chega pelo WhatsApp.
+export const CATS_DESP = [
+  {n:'Moradia', g:'essencial', k:'aluguel,condominio,iptu,reforma,manutencao,diarista,faxina,seguro residencial'},
+  {n:'Contas da casa', g:'essencial', k:'luz,energia,enel,cemig,light,copel,celesc,coelba,agua,sabesp,copasa,gas,internet,vivo,claro,tim,oi,telefone,celular,net,fibra'},
+  {n:'Mercado', g:'essencial', k:'mercado,mercadao,supermercado,atacadao,atacadista,assai,carrefour,pao de acucar,extra,feira,dafeira,hortifruti,sacolao,acougue,swift,emporio,oxxo,dia,guanabara,big,sams'},
+  {n:'Transporte', g:'essencial', k:'uber,99,gasolina,combustivel,posto,etanol,alcool,estacionamento,onibus,metro,trem,pedagio,sem parar,ipva,seguro carro,oficina,mecanico,lavagem,lava jato,lavajato,lava rapido,bilhete,recarga,patinete,pneu,autopecas,auto pecas'},
+  {n:'Saúde', g:'essencial', k:'farmacia,drogaria,drogasil,raia,pague menos,panvel,remedio,medico,consulta,plano de saude,unimed,amil,dentista,exame,terapia,psicologo,hospital,laboratorio,otica'},
+  {n:'Educação', g:'essencial', k:'curso,faculdade,escola,livro,mensalidade,udemy,alura,ingles,material escolar,pos'},
+  {n:'Delivery', g:'estilo', k:'ifood,rappi,keeta,99food,ze delivery,aiqfome,delivery,nupay ifood'},
+  {n:'Restaurantes e lanches', g:'estilo', k:'restaurante,lanche,almoco,jantar,cafe,padaria,paes,pizza,hamburguer,burger,mcdonalds,mc donalds,bk,subway,sushi,acai,sorvete,marmita,cafeteria,starbucks,coxinha,pastel,chocoffee,cacau show,doceria,mr mix,gelateria,chococenter,casa de bolos,suco,coco'},
+  {n:'Bares e saídas', g:'estilo', k:'bar,botequim,boteco,choperia,schoperia,chopp,cerveja,adega,balada,quiosque,casino,pub,happy hour'},
+  {n:'Lazer', g:'estilo', k:'cinema,show,festa,jogo,ingresso,teatro,passeio,parque,steam,playstation,xbox,futebol,clube,regatas,praia,barraca,boliche,estrela santista'},
+  {n:'Assinaturas', g:'estilo', k:'streaming,streamer,disney+,star+,netflix,spotify,prime video,amazon prime,disney,hbo,max,globoplay,youtube,icloud,google one,chatgpt,claude,deezer,apple,assinatura,paramount,crunchyroll'},
+  {n:'Compras', g:'estilo', k:'shopee,amazon,mercado livre,shein,magalu,magazine,roupa,tenis,loja,renner,riachuelo,c&a,cea,zara,americanas,eletronico,aliexpress,temu,camisa,calca'},
+  {n:'Cuidados pessoais', g:'estilo', k:'academia,smartfit,smart fit,barbearia,barbeiro,cabelo,salao,manicure,cosmetico,perfume,boticario,natura,skincare,depilacao'},
+  {n:'Pets', g:'estilo', k:'pet,petz,cobasi,racao,veterinario,banho e tosa'},
+  {n:'Presentes & doações', g:'estilo', k:'presente,doacao,dizimo,oferta,aniversario,vaquinha,caridade'},
+  {n:'Viagens', g:'estilo', k:'passagem,hotel,airbnb,hospedagem,booking,latam,gol,azul,viagem,pousada,decolar'},
+  {n:'Dívidas & juros', g:'financeiro', k:'juros,multa,tarifa,anuidade,iof,emprestimo,financiamento,acordo,cheque especial,rotativo'},
+  {n:'Impostos & taxas', g:'financeiro', k:'imposto,irpf,darf,das,mei,taxa,cartorio,detran,licenciamento'},
+  {n:'Repasse', g:'repasse', k:'repasse,conta dela,conta dele,conta da minha mae,conta da sogra'},
+  {n:'Outros', g:'estilo', k:''},
+];
+export const CATS_REC = [
+  {n:'Salário', k:'salario,holerite,pagamento empresa'},
+  {n:'Vale alimentação', k:'va,vale alimentacao,alelo alimentacao,sodexo alimentacao,pluxee alimentacao,caju,flash'},
+  {n:'Vale refeição', k:'vr,vale refeicao,ticket restaurante,alelo refeicao,sodexo refeicao,pluxee refeicao'},
+  {n:'PLR / PRD / Abono', k:'bonus,plr,prd,participacao,abono,vra'},
+  {n:'13º / Férias', k:'13,decimo,ferias'},
+  {n:'Renda extra', k:'freela,freelance,extra,bico,servico,venda,vendi,diaria,diarias,ajuda de custo'},
+  {n:'Rendimentos', k:'rendimento,dividendo,dividendos,juros recebidos'},
+  {n:'Reembolso', k:'reembolso,estorno,devolucao,pix de volta'},
+  {n:'Repasse', k:'repasse,pra pagar a conta,para pagar a conta,pagar conta dela,pagar conta dele'},
+  {n:'Outras receitas', k:''},
+];

@@ -86,6 +86,29 @@ Cada pessoa cadastra o próprio número e a apikey do CallMeBot em **Ajustes →
    - **Create**. Toque em **Test run** para ver chegar no WhatsApp (se não houver nada no dia, não chega mensagem).
 4. Para **ler** o lembrete de hoje sem mandar: no app, **Ajustes → Lembretes no WhatsApp → Ver o lembrete de hoje**. O endereço com a chave nunca mostra o texto (sem `enviar=1` ele só diz se está tudo certo), então quem tiver a chave não vê os seus números.
 
+## 6b. Conversar com o app pelo WhatsApp (opcional, API oficial da Meta)
+Você escreve "mercado 45 no vale" para o número do app; ele mostra o que entendeu e só lança quando você toca em **Confirmar**. Também responde "quanto posso gastar?". Só aceita mensagens do número salvo em **Ajustes → Lembretes no WhatsApp** de cada controle.
+
+Custo: as respostas a quem escreveu primeiro (dentro de 24 h) são grátis na Meta. Precisa de um número de celular que **não** esteja no WhatsApp comum (um chip novo serve).
+
+1. Em https://developers.facebook.com → **Meus apps → Criar app** → tipo **Empresa** → adicione o produto **WhatsApp**.
+2. **WhatsApp → Configuração da API**: adicione o seu número novo e confirme pelo SMS. Anote o **Phone number ID**.
+3. Token que não expira: **Configurações do negócio → Usuários do sistema → Adicionar** (Admin) → **Gerar token** com as permissões `whatsapp_business_messaging` e `whatsapp_business_management`.
+4. **Configurações do app → Básico**: copie a **Chave secreta do app**.
+5. No Cloudflare, projeto `bolso-em-dia` → **Settings → Variables and Secrets**:
+
+| Tipo | Nome | Valor |
+|---|---|---|
+| **Secret** | `WA_TOKEN` | o token do passo 3 |
+| **Secret** | `WA_APP_SECRET` | a chave secreta do passo 4 |
+| Text | `WA_PHONE_ID` | o Phone number ID do passo 2 |
+| Text | `WA_NUMERO` | o número do app, só dígitos (ex.: `5511912345678`), para o botão "Abrir a conversa" |
+| **Secret** | `WA_VERIFY` | uma senha inventada (só letras e números) |
+
+6. **Deployments → ⋯ → Retry deployment**.
+7. Na Meta, **WhatsApp → Configuração → Webhook → Editar**: URL `https://bolso-em-dia-26l.pages.dev/api/whatsapp`, token de verificação = o `WA_VERIFY`. Depois, em **Campos do webhook**, assine **messages**.
+8. Publique o app (modo **Ativo**). No app, **Ajustes → Lembretes no WhatsApp** mostra "Conversar com o app pelo WhatsApp" e o botão **Abrir a conversa**.
+
 ## 7. Clientes (repassar ou vender)
 Só quem administra (o primeiro e-mail de `EMAILS_PERMITIDOS`, ou a variável `ADMIN_EMAIL`) vê **Ajustes → Clientes**:
 - **Liberar**: coloque o e-mail da pessoa e mande o endereço do app. Ela toca em **Primeiro acesso** e ganha um controle vazio, separado e privado.

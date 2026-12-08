@@ -14,5 +14,5 @@ export async function onRequestGet({ request, env }) {
     s = await sessao(request, env); casas = await casasDoEmail(db, s.email);
   }
   const casa = await lerCasa(db, s.casa), lim = limiteIA(casa, env);
-  return json({ email: s.email, nome: s.nome, admin: s.email === adminEmail(env), papel: s.papel, casa: { ...casa, iaLimite: lim === Infinity ? null : lim }, casas: casas.map((c) => ({ ...c, ativa: c.id === s.casa })) });
+  return json({ email: s.email, nome: s.nome, admin: s.email === adminEmail(env), papel: s.papel, casa: { ...casa, iaLimite: lim === Infinity ? null : lim, assistente: env.WA_TOKEN && env.WA_PHONE_ID ? String(env.WA_NUMERO || '').replace(/\D/g, '') || 'sim' : '' }, casas: casas.map((c) => ({ ...c, ativa: c.id === s.casa })) });
 }

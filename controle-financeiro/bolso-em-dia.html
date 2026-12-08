@@ -5132,7 +5132,15 @@ function whatsHTML() {
     <form class="form" data-f="whats" style="gap:8px"><div class="f2"><label class="fld"><span>Número (como o CallMeBot mostrou)</span><input name="numero" inputmode="numeric" value="${esc(w.numero)}" placeholder="5511912345678"></label>
       <label class="fld"><span>Apikey do CallMeBot</span><input name="chave" inputmode="numeric" placeholder="${w.temChave ? 'já salva (deixe vazio para manter)' : 'ex.: 1234567'}"></label></div>
       <label class="chk"><input type="checkbox" name="ligado" ${w.ligado ? 'checked' : ''}> Receber os lembretes</label>
-      <div class="row" style="flex-wrap:wrap"><button class="btn pri" type="submit">Salvar</button>${w.numero && w.temChave ? '<button class="btn" type="button" data-a="testarWhats">Mandar teste</button>' : ''}<button class="btn" type="button" data-a="verLembrete">Ver o lembrete de hoje</button></div></form></section>`;
+      <div class="row" style="flex-wrap:wrap"><button class="btn pri" type="submit">Salvar</button>${w.numero && w.temChave ? '<button class="btn" type="button" data-a="testarWhats">Mandar teste</button>' : ''}<button class="btn" type="button" data-a="verLembrete">Ver o lembrete de hoje</button></div></form>${assistenteHTML(w)}</section>`;
+}
+/* Conversar com o app pelo WhatsApp (API oficial da Meta, /api/whatsapp): só aparece quando o servidor tem o número ligado */
+function assistenteHTML(w) {
+  const n = window.__casa.assistente ? window.__casa.assistente() : '';
+  if (!n) return '';
+  const link = /^\d{10,}$/.test(n) ? `<a class="btn sm" href="https://wa.me/${n}?text=${encodeURIComponent('quanto posso gastar?')}" target="_blank" rel="noopener">Abrir a conversa</a>` : '';
+  return `<div style="margin-top:14px;padding-top:12px;border-top:1px solid var(--line)"><div class="row" style="justify-content:space-between;align-items:center;gap:8px"><b>Conversar com o app pelo WhatsApp</b>${link}</div>
+    <p class="small muted" style="margin:6px 0 0">Do número salvo acima${w.numero ? '' : ' (salve o seu número primeiro)'}, escreva para o app como no chat: <i>"mercado 45 no vale"</i>, <i>"uber 23 ontem"</i>, <i>"geladeira 1200 em 10x"</i>. Ele mostra o que entendeu (valor, categoria, cartão) e só lança quando você toca em <b>Confirmar</b>. Também responde: <i>"quanto posso gastar?"</i>, <i>"quanto gastei de mercado?"</i>, <i>"ajuda"</i>.</p></div>`;
 }
 F.whats = async fm => { try { await window.__casa.setWhats(fm.numero.value, fm.chave.value, fm.ligado.checked); toast('Lembretes salvos'); render(); } catch (e) { toast(e?.message || 'Não consegui salvar.'); } };
 A.testarWhats = async el => { el.disabled = true; try { await window.__casa.testarWhats(); toast('Teste enviado: confira o WhatsApp'); } catch (e) { toast(e?.message || 'Não consegui enviar.'); } el.disabled = false; };

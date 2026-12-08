@@ -143,6 +143,7 @@
       ia: () => !casa || casa.ia !== false,
       setIA: async v => { await api('POST', '/api/casa', {acao:'ia', valor:!!v}); location.reload(); },
       usoIA: () => { const m = new Date().toISOString().slice(0, 7), u = (casa && casa.uso || {})[m] || {}; return {usd:+u.usd || 0, n:+u.n || 0, limite:casa && casa.iaLimite}; },
+      assistente: () => (casa && casa.assistente) || '',
       whats: () => ({numero:casa && casa.whatsapp || '', temChave:!!(casa && casa.temChaveWhats), ligado:!casa || casa.lembretes !== false}),
       setWhats: async (numero, chave, ligado) => { const r = await api('POST', '/api/casa', {acao:'whats', numero, chave, lembretes:ligado}); casa = r.casa; },
       testarWhats: () => api('POST', '/api/casa', {acao:'testarWhats'}),
