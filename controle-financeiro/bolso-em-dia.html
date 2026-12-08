@@ -130,6 +130,11 @@ main{min-width:0;padding-block:18px 120px;max-width:1180px;width:100%;margin-inl
 .hero-rows .hr small{font-size:.75rem;opacity:.75;line-height:1.3}.hero-rows .hr strong{font-size:1.05rem;font-weight:800;white-space:nowrap}
 .hz .mint{color:var(--mint);font-weight:600;font-size:.86rem;line-height:1.35}
 .hz .fim{font-size:.86rem;font-weight:600;line-height:1.35}.hz .fim.pos{color:#86EFAC}.hz .fim.neg{color:#FCA5A5}.hz .fim.warn{color:#FCD34D}
+.hz .hbtn{display:flex;gap:8px;margin:2px 0 6px}.hz .hbtn button{flex:1;border:0;border-radius:12px;padding:10px 6px;font:700 .9rem var(--f-body);background:#fff;color:var(--hero);cursor:pointer}.hz .hbtn button.g{background:rgba(255,255,255,.12);color:#fff}
+.saldos{display:grid;gap:3px;font-size:.86rem;margin:2px 0 6px}.sl-r{display:flex;justify-content:space-between;gap:10px;align-items:center}.sl-r .num{white-space:nowrap}.sl-t{font-weight:700;border-top:1px solid rgba(255,255,255,.16);padding-top:5px;margin-top:2px;font-size:.95rem}
+.inf{display:inline-grid;place-items:center;width:17px;height:17px;border-radius:50%;border:1.3px solid currentColor;background:none;color:inherit;font:700 10px var(--f-body);opacity:.75;cursor:pointer;padding:0;vertical-align:middle;margin-left:2px}
+.sim-r{background:var(--accent-soft);border-radius:14px;padding:12px;display:grid;gap:5px}.sim-r .sl-r{font-size:.9rem}
+.cores{display:flex;gap:6px}.cores button{width:26px;height:26px;border-radius:50%;border:2px solid var(--surface);box-shadow:0 0 0 1.5px var(--line);cursor:pointer;padding:0}.cores button[aria-pressed=true]{box-shadow:0 0 0 2.5px var(--ink)}
 .hz .nw{white-space:nowrap}.hz .op{opacity:.8;font-weight:500}
 .hz .lk{color:#fff;font-size:.86rem;opacity:.9;background:none;border:0;padding:0;text-align:left;text-decoration:underline;cursor:pointer}
 .cc-row{padding:8px 0;border-top:1px solid var(--line);cursor:pointer}.cc-row .t2{display:block;margin-top:2px}
@@ -1091,6 +1096,60 @@ function anelHTML(frac) { const c = 2 * Math.PI * 56, f = clamp(frac || 0, 0, 1)
 // Avisos de uma linha: o detalhe abre ao tocar.
 const umaLinha = html => { const t = String(html || '').replace(/<[^>]+>/g, '').replace(/\s+/g, ' ').trim(); const p = t.split(/(?<=[.!?])\s/)[0]; return esc(p.length > 90 ? p.slice(0, 87).replace(/\s+\S*$/, '') + '…' : p); };
 A.avisoDet = el => { const a = (S._avisos || [])[+el.dataset.i]; if (a) openSheet('Aviso', `<div class="al al-${a.t}" style="align-items:flex-start"><i></i><span class="tx">${a.h}</span></div>${a.btn ? `<div class="row" style="margin-top:12px">${a.btn}</div>` : ''}`); };
+/* ---------- LAYOUT NOVO (teste, só neste aparelho): o melhor do PingDin dentro do app, com os números de verdade ---------- */
+const lsGet = k => { try { return localStorage.getItem(k); } catch (_) { return null; } }, lsSet = (k, v) => { try { v == null ? localStorage.removeItem(k) : localStorage.setItem(k, v); } catch (_) {} };
+const novoLayout = () => lsGet('bolso:layoutNovo') === '1';
+A.layoutNovo = () => { lsSet('bolso:layoutNovo', novoLayout() ? null : '1'); closeSheet(); render(); toast(novoLayout() ? 'Layout novo ligado neste aparelho' : 'Voltou o layout de antes'); };
+// cor do app (só neste aparelho): claro e escuro
+const CORES_APP = {verde:null, azul:{l:['#1D4ED8', '#E8EEFD', '#172554'], d:['#7AA2FF', '#1B2550', '#131C3F']}, roxo:{l:['#6D28D9', '#F1EAFE', '#2E1065'], d:['#B794F6', '#2A1B4D', '#22143F']}, rosa:{l:['#BE185D', '#FDEAF3', '#4A0627'], d:['#F472B6', '#3D1028', '#2E0A1D']}, grafite:{l:['#334155', '#E9EDF2', '#0F172A'], d:['#A5B4C8', '#1E293B', '#111827']}};
+function aplicarCor() {
+  const c = CORES_APP[lsGet('bolso:cor') || 'verde'], st = document.documentElement.style;
+  ['--accent', '--accent-soft', '--hero'].forEach(v => st.removeProperty(v)); if (!c) return;
+  const esc0 = document.documentElement.getAttribute('data-theme') === 'dark' || (temaAtual() === 'auto' && matchMedia('(prefers-color-scheme: dark)').matches), t = esc0 ? c.d : c.l;
+  st.setProperty('--accent', t[0]); st.setProperty('--accent-soft', t[1]); st.setProperty('--hero', t[2]);
+}
+A.corApp = el => { lsSet('bolso:cor', el.dataset.v === 'verde' ? null : el.dataset.v); aplicarCor(); A.menu(); };
+// (i) "o que é isto?": uma frase por número
+const INFO_NUM = {saldo:'O saldo que você conferiu com o banco, mais o que entrou e saiu da conta depois.', entra:'O que ainda vai cair na conta neste mês (salário, adiantamento, 13º…). O vale não entra aqui.', sai:'As contas fixas e faturas que ainda faltam pagar neste mês, pela conta.', planos:'O que sai da conta neste mês para as viagens e os planos, nos dias combinados.', dia:'O dia a dia e a comida que ainda vão sair da conta até o fim do mês, pelo previsto.', fim:'Quanto fica na conta (com a caixinha Sobras) no último dia do mês, se tudo seguir o previsto.', outros:'Caixinha Sobras, cheque especial e o que vai no cartão para a conta não ficar negativa.'};
+A.infoNum = el => openSheet('O que é isto?', `<p>${INFO_NUM[el.dataset.k] || ''}</p>`);
+const infoB = k => `<button class="inf" data-a="infoNum" data-k="${k}" aria-label="O que é isto?">i</button>`;
+function saldosHTML(pg) {   // "Seus saldos": na conta hoje + entra − sai − planos − dia a dia = fica no fim do mês (a mesma conta do app)
+  const c = pg.cx, dd = r2((c.dia || 0) + (c.outros || 0)), soma = r2(c.saldo + (c.sobras || 0) + c.entra - c.sai - c.planos - dd), resto = r2(c.fim - soma);
+  const L = (t, k, v, sinal) => `<div class="sl-r"><span>${t} ${infoB(k)}</span><span class="num">${sinal}${brl0(Math.abs(v))}</span></div>`;
+  return `<div class="saldos">${L('Na conta hoje' + (c.sobras > 0.5 ? ' + caixinha' : ''), 'saldo', c.saldo + (c.sobras || 0), '')}${c.entra > 0.5 ? L('Ainda vai entrar', 'entra', c.entra, '+ ') : ''}${c.sai > 0.5 ? L('Contas que faltam', 'sai', c.sai, '− ') : ''}${c.planos > 0.5 ? L('Planos e viagens', 'planos', c.planos, '− ') : ''}${dd > 0.5 ? L('Dia a dia e comida da conta', 'dia', dd, '− ') : ''}${Math.abs(resto) > 1 ? L('Caixinha, cheque e cartão', 'outros', resto, resto < 0 ? '− ' : '+ ') : ''}<div class="sl-r sl-t"><span>Fica no fim do mês ${infoB('fim')}</span><span class="num">${brl0(c.fim)}</span></div></div>`;
+}
+// "Posso comprar isso?": simula com as contas de verdade do app (sem gravar nada)
+function simCompra(o) {
+  const c = o.cartaoId ? cartao(o.cartaoId) : null, mes0 = c ? mesFatura(o.data, c) : o.data.slice(0, 7), n = clamp(+o.nparc || 1, 1, 48), vp = r2(o.valor / n);
+  const fakes = Array.from({length:n}, (_, i) => ({id:'sim' + i, tipo:'despesa', desc:o.desc, cat:o.cat, data:o.data, meio:o.meio, cartaoId:o.cartaoId, valor:i === n - 1 ? r2(o.valor - vp * (n - 1)) : vp, mes:addM(mes0, i), ...(n > 1 ? {grupo:'sim', parc:i + 1, nparc:n, total:o.valor} : {})}));
+  const L0 = S.lanc, f0 = _flx; let d;
+  const b0 = _base; try { S.lanc = L0.concat(fakes); _flx = null; _base = null; d = podeGastar(); } finally { S.lanc = L0; _flx = f0; _base = b0; }
+  return d;
+}
+let _sim = {desc:'', v:'', n:'1', como:'conta', cat:''};
+A.posso = () => { _sim = {desc:'', v:'', n:'3', como:'conta', cat:''}; openSheet('Posso comprar isso?', '<div id="posso-b"></div>'); possoDesenhar(); };
+function possoDesenhar() {
+  const b = $('#posso-b'); if (!b) return; const cp = cartaoPrincipal(), a = podeGastar();
+  const v = parseValor(_sim.v), cat = _sim.cat || (_sim.desc ? (parseRapido(`${_sim.desc} 1`) || {}).cat : '') || 'Compras';
+  const o = {desc:_sim.desc || 'Compra', cat, data:hoje(), valor:v, meio:_sim.como === 'conta' ? 'pix' : 'credito', cartaoId:_sim.como === 'conta' ? null : cp && cp.id, nparc:_sim.como === 'parc' ? +_sim.n || 2 : 1};
+  let res = '<p class="small muted">Escreva o valor para ver o antes e o depois.</p>';
+  if (v > 0 && a) { const d = simCompra(o), passa = o.nparc === 1 && noDiaDia(o) && v > a.total + 0.5, cabe = d.minL >= -0.5 && !passa && !(d.aperto && (!a.aperto || d.aperto.falta > a.aperto.falta + 0.5));
+    const apL = a.aperto || d.aperto ? `<div class="sl-r"><span>Próximo aperto${d.aperto ? ` (${dCurto(`${d.aperto.m}-${pad(d.aperto.dia)}`)})` : ''}</span><span class="num">${a.aperto ? `falta ${brl0(a.aperto.falta)}` : 'nenhum'} → <b>${d.aperto ? `falta ${brl0(d.aperto.falta)}` : 'nenhum'}</b></span></div>` : '';
+    const fat = o.cartaoId ? `<div class="sl-r"><span>Faturas do ${esc(cp.nome)}</span><span class="num">${o.nparc > 1 ? `${o.nparc}x de ${brl0(v / o.nparc)} de ${ymLabel(mesFatura(o.data, cp))} a ${ymLabel(addM(mesFatura(o.data, cp), o.nparc - 1))}` : `+ ${brl0(v)} em ${ymLabel(mesFatura(o.data, cp))}`}</span></div>` : '';
+    res = `<div class="sim-r"><div class="sl-r"><span>Pode gastar (dia a dia)</span><span class="num">${brl0(a.total)} → <b>${brl0(d.total)}</b></span></div><div class="sl-r"><span>Fica no fim de ${ymLabel(ymNow())}</span><span class="num">${brl0(a.cx.fim)} → <b>${brl0(d.cx.fim)}</b></span></div><div class="sl-r"><span>Mês mais justo</span><span class="num">${ymLabel(a.pior)} ${brl0(a.minL)} → <b>${ymLabel(d.pior)} ${brl0(d.minL)}</b></span></div>${apL}${fat}
+      <p class="${cabe ? 'pos' : 'neg'}" style="font-weight:700;margin:8px 0 0">${cabe ? (o.nparc > 1 ? `Cabe: ${o.nparc}x de ${brl0(v / o.nparc)} no ${esc(cp ? cp.nome : 'cartão')}, e o ano continua fechando.` : 'Cabe, e o ano continua fechando.') : d.minL < -0.5 ? `Não cabe: ${ymLabel(d.pior)} fica ${brl0(-d.minL)} abaixo.${o.nparc === 1 ? ' Parcelado pode caber.' : ''}` : passa ? `Passa do pode gastar (${brl0(a.total)}) em ${brl0(v - Math.max(0, a.total))}: sai da sobra do mês.` : `O ano fecha, mas o aperto de ${dCurto(`${d.aperto.m}-${pad(d.aperto.dia)}`)} aumenta: ${apertoTxt(d.aperto)}`}</p>
+      <p class="small muted" style="margin:6px 0 0">${esc(cat)} · ${efeitoTxt({...o, nparc:o.nparc, mes:o.cartaoId ? mesFatura(o.data, cp) : o.data.slice(0, 7)}) || ''}</p></div>`; }
+  b.innerHTML = `<div class="seg3" role="group" style="margin-bottom:10px"><button type="button" data-a="possoComo" data-v="conta" aria-pressed="${_sim.como === 'conta'}">Na conta</button>${cp ? `<button type="button" data-a="possoComo" data-v="cred" aria-pressed="${_sim.como === 'cred'}">No ${esc(cp.nome)}</button><button type="button" data-a="possoComo" data-v="parc" aria-pressed="${_sim.como === 'parc'}">Parcelado</button>` : ''}</div>
+    <div class="f2"><label class="fld"><span>O que é</span><input id="ps-d" value="${esc(_sim.desc)}" placeholder="ex.: tênis"></label><label class="fld"><span>Valor</span><input id="ps-v" inputmode="decimal" value="${esc(_sim.v)}" placeholder="0,00"></label></div>
+    ${_sim.como === 'parc' ? `<label class="fld"><span>Parcelas</span><input id="ps-n" inputmode="numeric" value="${esc(_sim.n)}"></label>` : ''}
+    <div id="ps-res" style="margin-top:10px">${res}</div>${v > 0 && !soVer() ? '<button class="btn pri" data-a="possoLancar" style="margin-top:10px;width:100%">Lançar esta compra</button>' : ''}<p class="small muted" style="margin-top:8px">Simular não grava nada.</p>`;
+}
+A.possoComo = el => { _sim.como = el.dataset.v; possoDesenhar(); };
+A.possoLancar = async el => { const cp = cartaoPrincipal(), v = parseValor(_sim.v); if (!(v > 0)) return; el.disabled = true;
+  const cat = _sim.cat || (_sim.desc ? (parseRapido(`${_sim.desc} 1`) || {}).cat : '') || 'Compras';
+  try { await criarLanc({tipo:'despesa', desc:_sim.desc || 'Compra', cat, data:hoje(), valor:v, meio:_sim.como === 'conta' ? 'pix' : 'credito', cartaoId:_sim.como === 'conta' ? null : cp && cp.id, nparc:_sim.como === 'parc' ? +_sim.n || 2 : 1}); _flx = null; closeSheet(); toast(`Lançado: ${_sim.desc || 'Compra'} ${brl0(v)}`); } catch (_) { el.disabled = false; toast('Não consegui lançar.'); } };
+document.addEventListener('input', e => { const id = e.target.id; if (!['ps-d', 'ps-v', 'ps-n'].includes(id)) return; if (id === 'ps-d') _sim.desc = e.target.value; if (id === 'ps-v') _sim.v = e.target.value; if (id === 'ps-n') _sim.n = e.target.value;
+  clearTimeout(possoDesenhar.t); possoDesenhar.t = setTimeout(() => { const f = document.activeElement && document.activeElement.id, pos = f && document.activeElement.selectionStart; possoDesenhar(); const el = f && $('#' + f); if (el) { el.focus(); try { el.setSelectionRange(pos, pos); } catch (_) {} } }, 250); });
 function vHoje() {
   const m = ymNow(), T = hoje(), d = new Date().getDate(), pj = projecao(), sh = saldoHoje(), sva = saldoVAHoje();
   const nome = String((S.nomes && S.nomes[S.uid]) || '').split(' ')[0];
@@ -1116,7 +1175,8 @@ function vHoje() {
         : ap ? `<span class="fim warn">${apertoTxt(ap)}</span>`
         : lv < -0.5 ? (() => { const cb = cobreGuardado(pg.pior); return cb && cb.tudo ? `<span class="fim warn">Em ${ymLabel(pg.pior)} a conta fica ${brl0(-lv)} abaixo: o guardado cobre (${esc(eJunta(cb.nomes))}). Veja em Ano.</span>` : `<span class="fim neg">Falta tirando tudo: <span class="nw">${brl0(-lv - (cb ? cb.v : 0))}</span> em ${ymLabel(pg.pior)}${cb ? ', mesmo usando o guardado' : ''}. Diminua o projetado ou um plano (veja em Ano).</span>`; })()
         : pg.limCaixa ? `<span class="fim warn">Até o dinheiro cair (${dCurto(pj.P1)}), a conta aguenta ${brl0(pg.porDiaCaixa)} por dia.</span>` : '';
-      linhas = frase + `<div class="row" style="gap:6px 18px;flex-wrap:wrap"><button class="lk" data-a="porDiaDet">Como calculei</button><button class="lk" data-a="saldoEdit">Na conta hoje: ${brl0(sh)} · conferir com o banco</button></div>`; }
+      linhas = novoLayout() ? `<div class="hbtn"><button data-a="posso">Posso comprar isso?</button><button class="g" data-a="porDiaDet">Como calculei</button></div>${saldosHTML(pg)}${frase}<button class="lk" data-a="saldoEdit" style="margin-top:6px">Conferir o saldo com o banco</button>`
+        : frase + `<div class="row" style="gap:6px 18px;flex-wrap:wrap"><button class="lk" data-a="porDiaDet">Como calculei</button><button class="lk" data-a="saldoEdit">Na conta hoje: ${brl0(sh)} · conferir com o banco</button></div>`; }
     else top = `<div class="ring">${anelHTML(0)}<div class="in"><b class="num">${brl0(sh)}</b><small>na conta</small></div></div><div class="hero-r"><small>Falta o salário e as contas fixas</small><span style="font-size:.86rem;opacity:.85">para eu dizer quanto pode gastar por dia</span>${soVer() ? '' : '<button class="lk" data-a="onb" data-p="2">Responder (3 minutos)</button>'}</div>`;
     h += `<section class="hz s-${st}">${pg ? top : `<div class="hero-top">${top}</div>`}${linhas ? `<div class="hero-l">${linhas}</div>` : ''}
       ${pg ? '' : `<div class="hero-m"><button data-a="saldoEdit"><small>Na conta</small><b class="num">${brl0(sh)}</b></button><button data-a="abrirGuardado"><small>Guardado</small><b class="num">${brl0(gd)}</b></button><button data-a="saldoEdit"><small>Vale</small><b class="num">${sva == null ? 'informar' : brl0(sva)}</b>${vd && vd.txt ? `<em>${esc(vd.txt)}</em>` : ''}</button></div>`}</section>`;
@@ -1170,7 +1230,8 @@ function vHoje() {
   const amanha = (() => { const x = new Date(T + 'T12:00'); x.setDate(x.getDate() + 1); return isoDate(x); })(), agA = agendaProxima(1).filter(a => a.d === amanha);
   const emD = dt => { const n = ddiff(T, dt); return n === 1 ? 'amanhã' : `em ${n} dias`; };
   const linhaP = (e, rec) => `<div class="ri">${dtBox(e.d)}<span class="vbar" style="background:${rec ? '#10B981' : '#E8590C'}"></span><span class="tx"><span class="t1">${rec ? 'Próxima entrada' : 'Próxima conta'}: ${esc(e.desc)}</span><span class="t2">${rec ? 'entra na conta' : /^Fatura /.test(e.desc) ? 'pagar a fatura' : 'pagar'} · ${emD(e.d)}</span></span><span class="v num ${rec ? 'pos' : ''}">${rec ? '+ ' : ''}${brl0(e.v)}</span></div>`;
-  if (pE || pC || agA.length) h += `<section class="sec2" id="proximos"><div class="sec2-h"><h2>Próximos dias</h2><a class="lnk" href="#contas">Ver o mês</a></div>${pE ? linhaP(pE, true) : ''}${pC ? linhaP(pC, false) : ''}${agA.map(a => `<div class="li" data-a="objGuia" data-id="${a.o.id}" role="button" tabindex="0"><span class="tx"><span class="t1">📋 Amanhã: ${esc(a.t.length > 70 ? a.t.slice(0, 67) + '…' : a.t)}</span><span class="t2">${esc(a.o.nome)}</span></span><span class="chev">›</span></div>`).join('')}</section>`;
+  if (novoLayout() && evs.length) h += `<section class="sec2" id="proximos"><div class="sec2-h"><h2>Próximos pagamentos</h2><a class="lnk" href="#contas">Ver o mês</a></div>${evs.slice(0, 5).map(e => { const rec = e.tipo === 'receita'; return `<div class="ri">${dtBox(e.d)}<span class="vbar" style="background:${rec ? '#10B981' : '#E8590C'}"></span><span class="tx"><span class="t1">${esc(e.desc)}</span><span class="t2">${rec ? 'entra na conta' : /^Fatura /.test(e.desc) ? 'pagar a fatura' : 'a pagar'} · ${emD(e.d)}</span></span><span class="v num ${rec ? 'pos' : ''}">${rec ? '+ ' : ''}${brl0(e.v)}</span></div>`; }).join('')}</section>`;
+  else if (pE || pC || agA.length) h += `<section class="sec2" id="proximos"><div class="sec2-h"><h2>Próximos dias</h2><a class="lnk" href="#contas">Ver o mês</a></div>${pE ? linhaP(pE, true) : ''}${pC ? linhaP(pC, false) : ''}${agA.map(a => `<div class="li" data-a="objGuia" data-id="${a.o.id}" role="button" tabindex="0"><span class="tx"><span class="t1">📋 Amanhã: ${esc(a.t.length > 70 ? a.t.slice(0, 67) + '…' : a.t)}</span><span class="t2">${esc(a.o.nome)}</span></span><span class="chev">›</span></div>`).join('')}</section>`;
   const esq = esquecidos();
   if (esq.length) h += `<section class="sec2"><div class="sec2-h"><h2>Esqueceu algo?</h2></div>${esq.map(x => `<div class="ri"><span class="tx"><span class="t1">${x.t}</span><span class="t2">${x.sub}</span></span>${x.btn}</div>`).join('')}</section>`;
   if (mostrarInstalar()) h += instalarHTML(false);
@@ -4309,7 +4370,7 @@ A.pinToggle = () => { PIN_ST = {modo:pinGet() ? 'tirar' : 'criar', dig:''}; pinT
 const pinRecusado = () => { try { return localStorage.getItem('bolso:pinOferta') === 'nao'; } catch (_) { return true; } };
 A.pinNao = () => { try { localStorage.setItem('bolso:pinOferta', 'nao'); } catch (_) {} render(); toast('Tudo bem. Dá para criar depois no menu ☰.'); };
 const temaAtual = () => { try { return localStorage.getItem('bolso:tema') || 'auto'; } catch (_) { return 'auto'; } };
-function aplicarTema() { const t = temaAtual(); if (t === 'auto') document.documentElement.removeAttribute('data-theme'); else document.documentElement.setAttribute('data-theme', t); }
+function aplicarTema() { const t = temaAtual(); if (t === 'auto') document.documentElement.removeAttribute('data-theme'); else document.documentElement.setAttribute('data-theme', t); if (typeof aplicarCor === 'function') aplicarCor(); }
 A.tema = () => { const escuro = document.documentElement.getAttribute('data-theme') === 'dark' || (temaAtual() === 'auto' && matchMedia('(prefers-color-scheme: dark)').matches); try { localStorage.setItem('bolso:tema', escuro ? 'light' : 'dark'); } catch (_) {} aplicarTema(); A.menu(); };
 A.menu = () => {
   const escuro = document.documentElement.getAttribute('data-theme') === 'dark' || (temaAtual() === 'auto' && matchMedia('(prefers-color-scheme: dark)').matches);
@@ -4325,6 +4386,8 @@ A.menu = () => {
     <p class="lk-lbl" style="margin-top:18px">AJUSTES RÁPIDOS</p>
     <div class="sec2" style="background:var(--surface-2);box-shadow:none;padding:2px 14px">
       <div class="ri"><span class="tx"><span class="t1">Abrir com senha</span><span class="t2">${pinGet() ? 'pede a senha ao abrir neste aparelho' : 'protege os números da casa'}</span></span><button class="sw" role="switch" aria-checked="${!!pinGet()}" aria-label="Abrir com senha" data-a="pinToggle"></button></div>
+      <div class="ri"><span class="tx"><span class="t1">Layout novo (teste)</span><span class="t2">${novoLayout() ? 'ligado só neste aparelho · Posso comprar, saldos, próximos pagamentos' : 'experimente: dá para voltar quando quiser'}</span></span><button class="sw" role="switch" aria-checked="${novoLayout()}" aria-label="Layout novo" data-a="layoutNovo"></button></div>
+      ${novoLayout() ? `<div class="ri"><span class="tx"><span class="t1">Cor do app</span><span class="t2">só neste aparelho</span></span><span class="cores">${Object.keys(CORES_APP).map(k => `<button data-a="corApp" data-v="${k}" aria-label="${k}" aria-pressed="${(lsGet('bolso:cor') || 'verde') === k}" style="background:${k === 'verde' ? '#0F766E' : CORES_APP[k].l[0]}"></button>`).join('')}</span></div>` : ''}
       <div class="ri"><span class="tx"><span class="t1">Tema escuro</span><span class="t2">${temaAtual() === 'auto' ? 'segue o celular' : 'escolhido por você'}</span></span><button class="sw" role="switch" aria-checked="${escuro}" aria-label="Tema escuro" data-a="tema"></button></div>
       ${w ? `<div class="ri"><span class="tx"><span class="t1">Lembretes no WhatsApp</span><span class="t2">${w.numero && w.temChave ? (w.ligado ? 'toda manhã às 8h' : 'desligados') : 'não configurado'}</span></span><a class="btn sm" href="#ajustes">Ajustar</a></div>` : ''}
     </div>

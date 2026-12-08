@@ -1049,6 +1049,23 @@ async function whatsFrase() {
   ok(L('oi tudo bem', H) === null, 'sem valor não vira lançamento');
   ok(P('quanto posso gastar?') && P('quanto gastei de mercado') && !P('mercado 45'), 'pergunta não vira gasto');
 }
+async function possoComprar(b) {
+  const {p, erros} = await abrir(b, '2026-12-08');
+  ok(!(await p.$('.saldos')), 'layout novo desligado: a tela Hoje fica como antes');
+  await p.evaluate(() => { localStorage.setItem('bolso:layoutNovo', '1'); window.__T.render(); }); await p.waitForTimeout(500);
+  const sal = await p.evaluate(() => { const c = window.__T.podeGastar().cx; return {txt: document.querySelector('.saldos').innerText, fim: c.fim}; });
+  ok(sal.txt.includes('Fica no fim do mês') && sal.txt.replace(/\s/g, '').includes(('R$' + Math.round(sal.fim).toLocaleString('pt-BR')).replace(/\s/g, '')), `layout novo: os saldos fecham no mesmo "fica no fim do mês" do app (${Math.round(sal.fim)})`);
+  const n0 = await p.evaluate(() => window.__T.S.lanc.length), a = await p.evaluate(() => window.__T.podeGastar().total);
+  await p.click('[data-a=posso]'); await p.fill('#ps-d', 'Lazer'); await p.fill('#ps-v', '50'); await p.waitForTimeout(600);
+  const r = await p.evaluate(() => document.querySelector('#ps-res').innerText);
+  const esp = Math.round(Math.max(0, a - 50)).toLocaleString('pt-BR');
+  ok(r.includes('Pode gastar') && r.replace(/\s/g, '').includes(('→R$' + esp).replace(/\s/g, '')), `Posso comprar: Lazer 50 à vista baixa o pode gastar de ${Math.round(a)} para ${esp}: ${r.split('\n').slice(0, 2).join(' ')}`);
+  ok(await p.evaluate(() => window.__T.S.lanc.length) === n0 && Math.abs(await p.evaluate(() => window.__T.podeGastar().total) - a) < 0.01, 'simular não grava nada e não muda o pode gastar');
+  await p.click('[data-a=possoComo][data-v=parc]'); await p.waitForTimeout(600);
+  ok((await p.evaluate(() => document.querySelector('#ps-res').innerText)).includes('não muda o pode gastar'), 'parcelado: o pode gastar não muda');
+  ok(!erros.length, 'sem erro na página: ' + erros.join(' | '));
+  await p.close();
+}
 async function capturaBanco(b) {
   const {lerNotificacao: L} = await import(require('url').pathToFileURL(require('path').join(__dirname, '..', 'app', 'lib', 'notificacao.js')).href);
   let r = L({app:'Nubank', titulo:'Compra aprovada', texto:'Compra de R$ 45,90 APROVADA em PADARIA PAO QUENTE para o cartão com final 1234.'});
@@ -1161,6 +1178,7 @@ async function telas(b) {
     secao('Lançamentos do mês'); await lancMes(b);
     secao('Lançar sozinho pelas notificações'); await capturaBanco(b);
     secao('WhatsApp: entender a frase'); await whatsFrase();
+    secao('Layout novo: saldos e Posso comprar'); await possoComprar(b);
     secao('Mais de um controle no mesmo e-mail'); await controles(b);
     secao('Controle de cliente e aviso de mês apertado'); await controleCliente(b);
     secao('Telas'); await telas(b);

@@ -88,6 +88,7 @@ Controle financeiro da casa. Respostas ao dono sempre em português, curtas e si
   - Rodar de novo atualiza o mesmo salário e vale; não duplica.
   - Enquanto não há média, o teto é dividido por `tetoPct`; quando a média aparece, pela média (nunca soma por cima). "Usar a média" tira o teto.
   - **Calcular quanto posso gastar** (tela Hoje) refaz a conta. Com média, mostra a divisão pela média.
+- **Layout novo (teste)** (menu ☰ › Ajustes rápidos; só neste aparelho, `novoLayout()`): o melhor do PingDin com as contas de verdade. Hoje: **Posso comprar isso?** (simula com o próprio motor do app, `simCompra`, sem gravar: pode gastar, fim do mês, mês mais justo, próximo aperto e faturas; **Lançar esta compra** grava), **saldos** (na conta + entra − contas − planos − dia a dia = fica no fim do mês, o mesmo `cx.fim`), (i) em cada número, **Próximos pagamentos** (5). Cor do app só neste aparelho. Desligado, nada muda.
 - **Menu que cresce**: Guardado, Cartões, Dívidas e Reservas só aparecem no menu (e a aba Cartões em Mês) quando a casa usa; o resto fica em **Mais**.
 - **Lançar mostra o efeito antes de gravar** (comida no vale ou na conta, "Pode gastar: antes → depois"). Passou do pode gastar: a confirmação diz **"o mês mais justo cai de X para Y"**.
 - Dívidas, impostos e assinaturas não entram no pode gastar: saem da sobra do mês.
