@@ -1055,8 +1055,14 @@ async function layoutNovo2(b) {
   ok(L({app:'Nubank', titulo:'Pix recebido', texto:'Você recebeu um Pix de R$ 80,10 de Fulana de Tal para sua conta.'}).tipo === 'receita', 'Pix recebido de outra pessoa continua entrada');
   const {p, erros} = await abrir(b, '2026-12-08');
   await p.evaluate(() => { localStorage.setItem('bolso:layoutNovo', '1'); window.__T.render(); }); await p.waitForTimeout(400);
-  ok(!!(await p.$('[data-a=falarLancar]')), 'Hoje: botão Falar para lançar');
+  ok(!(await p.$('.hz [data-a=falarLancar]')), 'Hoje: sem botão Falar no topo (o microfone fica no Lançar)');
   ok(!!(await p.$('#waFloat')), 'botão do WhatsApp flutuando aparece com o layout novo');
+  await p.click('#waFloat'); await p.waitForTimeout(400);
+  const nW = await p.evaluate(() => window.__T.S.lanc.length);
+  await p.fill('.wa-box #s-rapido', 'padaria 12 no pix'); await p.press('.wa-box #s-rapido', 'Enter'); await p.waitForTimeout(1500);
+  const wa = await p.evaluate(() => ({top: !!document.querySelector('.wa-top'), eu: [...document.querySelectorAll('.wa-box .bub.eu')].map(x => x.innerText).pop(), n: window.__T.S.lanc.length}));
+  ok(wa.top && wa.eu === 'padaria 12 no pix' && wa.n === nW + 1, `botão do WhatsApp abre a conversa com cara de WhatsApp e lança ali (${wa.n - nW} lançamento)`);
+  await p.evaluate(() => document.querySelector('[data-a=closeSheet]').click()); await p.waitForTimeout(300);
   await p.evaluate(() => { location.hash = '#contas'; }); await p.waitForTimeout(700);
   const cal = await p.evaluate(() => { const T = window.__T, m = T.ymNow(), cel = [...document.querySelectorAll('#calDinheiro .cd[data-d]')], ult = cel[cel.length - 1], lm = T.linhaMes(m);
     return {n: cel.length, ult: ult && +ult.dataset.v, fim: lm.saldoD ? Math.round(lm.saldoD[lm.nd]) : null, cores: cel.some(c => /cd-(ok|warn|neg)/.test(c.className))}; });
