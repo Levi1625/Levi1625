@@ -129,6 +129,20 @@ r = await post(dono2, '/api/captura?teste=1', {titulo:'Pix recebido', texto:'Voc
   ok(((await dono2('/api/sync?since=0')).j.docs || []).filter(d => /^lanc\/wa-.*-\d$/.test(d.path)).length === 3, '"sim" escrito também confirma; 3x vira 3 parcelas');
   await wa('5585912345678', {type:'text', text:{body:'quanto gastei com transporte?'}}); ok(/24,90/.test((ult().text || {}).body || ''), `pergunta: soma do mês na categoria (${((ult().text || {}).body || '').slice(0, 60)})`);
   r = await cl2('/api/sync?since=0'); ok(!(r.j.docs || []).some(d => /^lanc\/wa-/.test(d.path)), 'outro controle não recebe o que foi lançado pelo WhatsApp');
+  // respostas aos lembretes: "paguei a fatura" marca a fatura paga (só esse campo); "caiu o salário" lança a entrada da conta fixa
+  { const H = new Date(Date.now() - 3 * 3600e3).toISOString().slice(0, 10), M = H.slice(0, 7), vd = Math.min(28, +H.slice(8) + 1);
+    await put(dono2, 'cartoes/cz', {nome:'Banco Roxo', fecha:Math.max(1, vd - 7), vence:vd, limite:5000});
+    await put(dono2, 'lanc/fz1', {tipo:'despesa', valor:321, desc:'Loja', cat:'Compras', data:H, mes:M, meio:'credito', cartaoId:'cz', nparc:1});
+    await put(dono2, 'fixos/sal', {tipo:'receita', desc:'Salário Teste', valor:4100, dia:1, cat:'Salário', ativo:true});
+    await campos(dono2, {marcaAntes:1});
+    await wa('5585912345678', {type:'text', text:{body:'paguei a fatura roxo'}}); const bf = ult().interactive || {}, idF = ((bf.action || {}).buttons || [])[0]?.reply?.id || '';
+    ok(/Banco Roxo/.test((bf.body || {}).text || '') && /321/.test((bf.body || {}).text || '') && /^ok:/.test(idF), 'paguei a fatura: mostra a fatura e pede Confirmar');
+    await wa('5585912345678', {type:'interactive', interactive:{type:'button_reply', button_reply:{id:idF, title:'Confirmar'}}});
+    const cg = ((await dono2('/api/sync?since=0')).j.docs || []).find(d => d.path === 'config/geral');
+    ok(cg && cg.data.faturasPagas && cg.data.faturasPagas['cz_' + M] && cg.data.faturasPagas['cz_' + M].v === 321 && cg.data.marcaAntes === 1, 'Confirmar marca a fatura paga e não apaga os outros ajustes');
+    await wa('5585912345678', {type:'text', text:{body:'caiu o salário'}}); await wa('5585912345678', {type:'text', text:{body:'sim'}});
+    const ls = ((await dono2('/api/sync?since=0')).j.docs || []).find(d => /^lanc\/wa-/.test(d.path) && d.data.fixoId === 'sal');
+    ok(ls && ls.data.valor === 4100 && ls.data.tipo === 'receita' && ls.data.refMes === M, '"caiu o salário" lança a entrada e marca a conta fixa como recebida'); }
   fake.close();
 }
 console.log(R.join('\n')); console.log(R.some(x => x.startsWith('ERRO')) ? '❌ falhou' : '✅ tudo certo'); process.exit(R.some(x => x.startsWith('ERRO')) ? 1 : 0);

@@ -7,7 +7,7 @@
 // confirmar o endereço) e WA_APP_SECRET (confere que o pedido veio mesmo da Meta). Passo a passo em SETUP.md.
 // GET: a Meta confirma o endereço (hub.challenge). POST: mensagens chegando. Responde 200 na hora e trabalha depois.
 import { json, banco } from "../../lib/server.js";
-import { lerFrase, ehPergunta, categoria, cartaoPrincipal, mesFatura, sa } from "../../lib/frase.js";
+import { lerFrase, lerAcao, ehPergunta, categoria, cartaoPrincipal, mesFatura, sa } from "../../lib/frase.js";
 import { montar, dadosDaCasa } from "./lembretes.js";
 
 const hojeSP = () => new Date().toLocaleString("en-CA", { timeZone: "America/Sao_Paulo" }).slice(0, 10);
@@ -57,7 +57,7 @@ export async function onRequestPost(ctx) {
   return json({ ok: true });
 }
 
-const AJUDA = "Oi! Eu sou o Bolso em Dia 💙\n\n✍️ *Para lançar*, escreva do seu jeito:\n• gastei 24,90 no uber\n• mercado 45 no vale\n• farmácia 32,50 no crédito\n• tênis 300 em 3x\n• recebi 300 de freela\nEu mostro o que entendi e só lanço depois do *Confirmar*.\n\n❓ *Para perguntar*:\n• quanto posso gastar?\n• resumo\n• quanto gastei com mercado?";
+const AJUDA = "Oi! Eu sou o Bolso em Dia 💙\n\n✍️ *Para lançar*, escreva do seu jeito:\n• gastei 24,90 no uber\n• mercado 45 no vale\n• farmácia 32,50 no crédito\n• tênis 300 em 3x\n• recebi 300 de freela\nEu mostro o que entendi e só lanço depois do *Confirmar*.\n\n❓ *Para perguntar*:\n• quanto posso gastar?\n• resumo\n• quanto gastei com mercado?\n\n🔔 *Respostas aos lembretes*:\n• paguei a fatura nubank\n• caiu o salário";
 
 async function tratar(env, m) {
   const db = await banco(env), de = String(m.from || "");
@@ -83,7 +83,15 @@ async function tratar(env, m) {
     if (!p) return texto(env, de, "Esse pedido já foi resolvido ou passou de 24 horas. Mande de novo, se quiser.");
     await db.prepare("DELETE FROM wa_pend WHERE id = ?").bind(id).run();
     if (acao !== "ok") return texto(env, de, "❌ Cancelado. Nada foi lançado.");
-    const it = JSON.parse(p.data), docs = docsDoItem(it, id), agora = Date.now();
+    const it = JSON.parse(p.data), agora = Date.now();
+    if (it.acao === "fatura") {   // marca a fatura como paga em config/geral (só este campo; não mexe no resto)
+      const k = `${it.cid}_${it.m}`, v = JSON.stringify({ v: it.v, em: new Date().toISOString(), origem: "whatsapp" });
+      await db.prepare(`INSERT INTO docs (casa, path, col, data, upd, del) VALUES (?1, 'config/geral', 'config', json_object('faturasPagas', json_object(?2, json(?3))), ?4, 0)
+        ON CONFLICT(casa, path) DO UPDATE SET data = json_set(CASE WHEN docs.del = 0 AND docs.data IS NOT NULL THEN docs.data ELSE '{}' END, '$.faturasPagas', json_patch(COALESCE(json_extract(CASE WHEN docs.del = 0 THEN docs.data END, '$.faturasPagas'), '{}'), json_object(?2, json(?3)))), upd = MAX(excluded.upd, docs.upd + 1), del = 0`)
+        .bind(casa.id, k, v, agora).run();
+      return texto(env, de, `✅ Fatura ${it.nome} marcada como paga (${brl(it.v)}).`);
+    }
+    const docs = docsDoItem(it, id);
     for (const [k, d] of docs.entries()) await db.prepare("INSERT INTO docs (casa, path, col, data, upd, del) VALUES (?, ?, 'lanc', ?, ?, 0) ON CONFLICT(casa, path) DO NOTHING").bind(casa.id, `lanc/${d.id}`, JSON.stringify(d.doc), agora + k).run();
     return texto(env, de, `✅ Lançado: ${brl(it.valor)} · ${it.desc} · ${it.cat}${it.nparc > 1 ? ` · ${it.nparc}x de ${brl(it.valor / it.nparc)}` : ""}.\nAbra o app para ver o efeito no que ainda pode gastar.`);
   }
@@ -91,6 +99,13 @@ async function tratar(env, m) {
   if (!txt) return texto(env, de, AJUDA);
 
   const dados = await dadosDaCasa(db, casa.id);
+  const ac = lerAcao(txt, dados, HOJE);   // "paguei a fatura", "caiu o salário": respostas aos lembretes
+  if (ac && ac.acao === "nada") return texto(env, de, ac.msg);
+  if (ac) {
+    const pid = crypto.randomUUID().replace(/-/g, "").slice(0, 16);
+    await db.prepare("INSERT INTO wa_pend (id, casa, de, data, criado) VALUES (?, ?, ?, ?, ?)").bind(pid, casa.id, de, JSON.stringify(ac), Date.now()).run();
+    return botoes(env, de, ac.acao === "fatura" ? `Fatura *${ac.nome}* de ${brl(ac.v)}, vence ${ac.venc.slice(8)}/${ac.venc.slice(5, 7)}.\n\nMarco como paga?` : `Entrada de *${brl(ac.valor)}*\n${ac.desc} · hoje\nConta do mês: ${ac.fixoDesc} (marca como recebida)\n\nLanço? (veio outro valor? escreva: recebi ${ac.desc.split(/[ (]/)[0].toLowerCase()} 3500)`, [["ok:" + pid, "Confirmar"], ["no:" + pid, "Cancelar"]]);
+  }
   if (ehPergunta(txt)) return texto(env, de, responder(txt, dados, HOJE));
   const r = lerFrase(txt, HOJE);
   if (!r) return texto(env, de, AJUDA);

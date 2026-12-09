@@ -1049,6 +1049,118 @@ async function whatsFrase() {
   ok(L('oi tudo bem', H) === null, 'sem valor não vira lançamento');
   ok(P('quanto posso gastar?') && P('quanto gastei de mercado') && !P('mercado 45'), 'pergunta não vira gasto');
 }
+async function lembretesApp(b) {
+  const {p, erros} = await abrir(b, '2026-12-08');
+  // um cartão que vence amanhã com compra na fatura e uma entrada fixa que cai hoje
+  await p.evaluate(async () => { const T = window.__T;
+    await T.put(T.COLS.cartoes, 'lemb', {nome:'Cartão Lembra', fecha:2, vence:9, limite:1000});
+    await T.put(T.COLS.lanc, 'lemb1', {tipo:'despesa', valor:77, desc:'Compra X', cat:'Compras', data:'2026-12-01', mes:'2026-12', meio:'credito', cartaoId:'lemb', nparc:1});
+    await T.put(T.COLS.fixos, 'lembS', {tipo:'receita', desc:'Bico fixo', valor:500, dia:8, cat:'Outras receitas', ativo:true, inicio:'2026-01'});
+    await new Promise(r => setTimeout(r, 700)); T.render(); });
+  await p.waitForTimeout(500);
+  const L = await p.evaluate(() => window.__T.lembretesHoje().map(x => x.txt));
+  ok(L.some(t => /Cartão Lembra vence amanhã/.test(t)) && L.some(t => /Bico fixo cai hoje/.test(t)), `Hoje lembra a fatura 1 dia antes e a entrada do dia (${L.join(' | ')})`);
+  ok(await p.evaluate(() => { const s = document.querySelector('#lembHoje'); return !!s && !!s.querySelector('[data-a=pagarFatura][data-id=lemb]') && !!s.querySelector('[data-a=pagar][data-id=lembS]'); }), 'cada lembrete tem o botão: Já paguei e Caiu');
+  await p.click('#lembHoje [data-a=pagarFatura]'); await p.waitForTimeout(300); await p.click('form[data-f=pagarFatura] [type=submit]'); await p.waitForTimeout(800);
+  ok(await p.evaluate(() => { const T = window.__T, c = T.S.cartoes.find(x => x.id === 'lemb'); return T.faturaPaga(c, '2026-12') && !T.lembretesHoje().some(x => x.k === 'fatura' && x.c.id === 'lemb'); }), 'Já paguei marca a fatura paga e o lembrete some');
+  await p.click('#lembHoje [data-a=pagar]'); await p.waitForTimeout(300); await p.click('form[data-f=pagar] [type=submit]'); await p.waitForTimeout(800);
+  ok(await p.evaluate(() => window.__T.S.lanc.some(l => l.fixoId === 'lembS' && l.valor === 500) && !window.__T.lembretesHoje().some(x => x.k === 'entrada')), 'Caiu lança a entrada e o lembrete some');
+  // respostas aos lembretes escritas (WhatsApp): o leitor entende sem valor escrito
+  const {lerAcao} = await import(require('url').pathToFileURL(require('path').join(__dirname, '..', 'app', 'lib', 'frase.js')).href);
+  const d = {cartoes:[{id:'nu', nome:'Nubank', fecha:3, vence:10}, {id:'az', nome:'Cartão Azul', fecha:20, vence:28}], lanc:[{cartaoId:'nu', mes:'2026-12', valor:100, tipo:'despesa'}], fixos:[{id:'s', tipo:'receita', desc:'Salário Levi', valor:3000, dia:5}], config:{cartaoPrincipal:'nu'}};
+  const a1 = lerAcao('paguei a fatura do nubank', d, '2026-12-09'), a2 = lerAcao('Caiu o salário', d, '2026-12-09'), a3 = lerAcao('recebi 300 de freela', d, '2026-12-09'), a4 = lerAcao('paguei a fatura azul', d, '2026-12-09');
+  ok(a1 && a1.acao === 'fatura' && a1.cid === 'nu' && a1.v === 100 && a1.m === '2026-12', '"paguei a fatura do nubank" acha a fatura aberta');
+  ok(a2 && a2.acao === 'lanc' && a2.valor === 3000 && a2.fixoId === 's' && a2.tipo === 'receita', '"caiu o salário" vira a entrada da conta fixa');
+  ok(a3 === null && a4 && a4.acao === 'nada', 'com valor continua lançamento comum; fatura sem compras não é marcada');
+  ok(!erros.length, 'sem erro na página: ' + erros.join(' | ')); await p.close();
+}
+async function arquivoLanc(b) {
+  const {p, erros} = await abrir(b, '2026-12-08');
+  // a IA (de mentira, no teste) lê um cupom no crédito e um Pix recebido; nada é gravado antes do Lançar
+  await p.evaluate(() => { const T = window.__T; T.S._pedidos = []; T.S.sample = {json:async (pr, o) => { T.S._pedidos.push({tipo:o && o.images && o.images[0] && o.images[0].type, pr}); return {itens:[{tipo:'despesa', valor:'87,40', desc:'Supermercado Bom Preço', data:'2026-12-07', meio:'credito', final:'', parcelas:1}, {tipo:'receita', valor:150, desc:'Pix de Fulana', data:'2026-12-08', meio:'pix'}]}; }, limits:async () => ({images:true})}; });
+  const n0 = await p.evaluate(() => window.__T.S.lanc.length);
+  await p.evaluate(async () => { const b = new Blob([new Uint8Array([137, 80, 78, 71])], {type:'image/png'}); await window.__T.lerArquivoLanc(new File([b], 'cupom.png', {type:'image/png'})); });
+  await p.waitForTimeout(400);
+  const v = await p.evaluate(() => ({n:window.__T.S.lanc.length, txt:(document.querySelector('#chatlog') || {}).innerText || '', bt:!!document.querySelector('#chatlog [data-a=arqLancar]'), anexo:!!document.querySelector('label.arq input[data-arq]')}));
+  ok(v.anexo, 'o Lançar tem o botão de mandar foto, print ou PDF');
+  ok(v.n === n0 && v.bt && /87,40/.test(v.txt) && /Supermercado/.test(v.txt) && /150,00/.test(v.txt), `mostra o que entendeu e não grava antes do Lançar (${v.txt.slice(0, 120).replace(/\n/g, ' ')})`);
+  await p.click('#chatlog [data-a=arqLancar]'); await p.waitForTimeout(800);
+  const g = await p.evaluate(() => { const T = window.__T, c = T.cartaoPrincipal(), a = T.S.lanc.find(l => l.desc === 'Supermercado Bom Preço'), r = T.S.lanc.find(l => l.desc === 'Pix de Fulana');
+    return {a:!!a && a.valor === 87.4 && a.cartaoId === c.id && a.meio === 'credito' && a.mes === T.mesFatura('2026-12-07', c) && a.cat === 'Mercado', r:!!r && r.tipo === 'receita' && r.valor === 150, txt:document.querySelector('#chatlog').innerText}; });
+  ok(g.a && g.r && /Lançado/.test(g.txt) && /Desfazer/.test(g.txt), `Lançar grava no cartão principal (fatura certa, Mercado) e a entrada do Pix, com Desfazer (${JSON.stringify({a:g.a, r:g.r})})`);
+  // o mesmo comprovante de novo: avisa que parece já lançado e vem desmarcado
+  await p.evaluate(async () => { await window.__T.lerArquivoLanc(new File([new Blob(['x'], {type:'image/png'})], 'cupom.png', {type:'image/png'})); }); await p.waitForTimeout(300);
+  ok(await p.evaluate(() => /Parece já lançado/.test(document.querySelector('#chatlog').innerText) && [...document.querySelectorAll('#chatlog [data-arqsel]')].every(x => !x.checked)), 'o mesmo comprovante de novo vem desmarcado ("parece já lançado")');
+  await p.click('#chatlog [data-a=arqNao]'); await p.waitForTimeout(200);
+  // PDF: vai como PDF para a IA; grande demais é recusado sem chamar a IA
+  const k0 = await p.evaluate(() => window.__T.S._pedidos.length);
+  await p.evaluate(async () => { await window.__T.lerArquivoLanc(new File([new Uint8Array(5e6)], 'fatura.pdf', {type:'application/pdf'})); }); await p.waitForTimeout(200);
+  await p.evaluate(async () => { await window.__T.lerArquivoLanc(new File([new Blob(['%PDF-1.4'])], 'comprovante.pdf', {type:'application/pdf'})); }); await p.waitForTimeout(300);
+  const pd = await p.evaluate(() => window.__T.S._pedidos.slice(-1)[0]);
+  ok(await p.evaluate(k0 => window.__T.S._pedidos.length === k0 + 1, k0) && pd.tipo === 'application/pdf' && /cupom fiscal/.test(pd.pr), 'PDF vai para a IA como PDF; PDF grande demais é recusado antes');
+  await p.click('#chatlog [data-a=arqNao]').catch(() => {}); await p.evaluate(() => window.__T.closeSheet && window.__T.closeSheet()); await p.waitForTimeout(200);
+  // compartilhar uma foto do celular: o service worker guardou o arquivo; o app abre o Lançar e lê
+  await p.evaluate(() => { const T = window.__T, store = {'/__compartilhado':{b:new Blob(['x'], {type:'image/jpeg'}), n:'comprovante%20pix.jpg'}};
+    Object.defineProperty(window, 'caches', {configurable:true, value:{open:async () => ({match:async k => store[k] ? new Response(store[k].b, {headers:{'content-type':'image/jpeg', 'x-nome':store[k].n}}) : undefined, delete:async k => delete store[k]})}});
+    T.S._pedidos = []; T.S.sample.json = async (pr, o) => { T.S._pedidos.push(o.images[0].name); return {itens:[{tipo:'despesa', valor:33, desc:'Padaria Sol', data:'2026-12-08', meio:'pix'}]}; }; T.S.compArq = true; });
+  await p.evaluate(() => window.__T.abrirArquivoCompartilhado()); await p.waitForTimeout(900);
+  ok(await p.evaluate(() => /Padaria Sol/.test((document.querySelector('#chatlog') || {}).innerText || '') && !!document.querySelector('#chatlog [data-a=arqLancar]') && !window.__T.S.lanc.some(l => l.desc === 'Padaria Sol')), 'foto compartilhada pelo celular abre o Lançar, lê e espera o Lançar');
+  ok(!erros.length, 'sem erro na página: ' + erros.join(' | ')); await p.close();
+}
+async function lancExtras(b) {
+  const {p, erros} = await abrir(b, '2026-12-08');
+  const grava = (id, d) => p.evaluate(async ([id, d]) => { const db = await window.claude.use('db'); await db.collection('lanc').doc(id).set(d); await new Promise(r => setTimeout(r, 900)); await window.__T.processarCapturas(); await new Promise(r => setTimeout(r, 600)); }, [id, d]);
+  // compra cancelada pelo banco: a notificação de estorno tira a compra e não vira entrada
+  await p.evaluate(async () => { await window.__T.criarLanc({tipo:'despesa', valor:80, desc:'Loja Bela Moda', cat:'Compras', data:'2026-12-06', meio:'pix', nparc:1}); }); await p.waitForTimeout(400);
+  await grava('cap-e1', {tipo:'receita', valor:80, desc:'Estorno Loja Bela Moda', data:'2026-12-08', mes:'2026-12', meio:'pix', nparc:1, cat:'Reembolso', revisar:true, cap:{app:'Nubank', titulo:'', texto:'', banco:'nubank', final:'', em:'2026-12-08T15:00:00.000Z'}, criado:'2026-12-08T15:00:00.000Z'});
+  ok(await p.evaluate(() => !window.__T.S.lanc.some(l => /Bela Moda/.test(l.desc))), 'compra cancelada pelo banco sai sozinha (a compra e o estorno somem)');
+  await grava('cap-e2', {tipo:'receita', valor:55, desc:'Estorno Loja Nunca Vista', data:'2026-12-08', mes:'2026-12', meio:'pix', nparc:1, cat:'Reembolso', revisar:true, cap:{app:'Nubank', titulo:'', texto:'', banco:'nubank', final:'', em:'2026-12-08T16:00:00.000Z'}, criado:'2026-12-08T16:00:00.000Z'});
+  ok(await p.evaluate(() => window.__T.S.lanc.some(l => l.id === 'cap-e2')), 'estorno sem a compra correspondente continua como entrada para conferir');
+  // várias compras para um cartão de uma vez
+  await p.evaluate(async () => { const T = window.__T; for (const [d, v] of [['Sapato A', 41], ['Sapato B', 42]]) await T.criarLanc({tipo:'despesa', valor:v, desc:d, cat:'Compras', data:'2026-12-07', meio:'pix', nparc:1}); }); await p.waitForTimeout(400);
+  await p.evaluate(() => { location.hash = '#extrato'; }); await p.waitForTimeout(500);
+  await p.click('[data-a=selIni]'); await p.waitForTimeout(300);
+  for (const d of ['Sapato A', 'Sapato B']) { await p.evaluate(d => [...document.querySelectorAll('[data-a=selLanc]')].find(x => x.innerText.includes(d)).click(), d); await p.waitForTimeout(250); }
+  await p.click('[data-a=selMandar]'); await p.waitForTimeout(800);
+  const mv = await p.evaluate(() => { const T = window.__T, c = T.cartaoPrincipal(); return T.S.lanc.filter(l => /^Sapato/.test(l.desc)).map(l => l.cartaoId === c.id && l.meio === 'credito' && l.mes === T.mesFatura('2026-12-07', c)); });
+  ok(mv.length === 2 && mv.every(Boolean), 'marcar várias compras e mandar para o cartão: cada uma vai para a fatura certa');
+  // cartão novo no meio do lançamento
+  await p.evaluate(() => window.__T.formLanc()); await p.waitForTimeout(400);
+  await p.fill('#l-valor', '99'); await p.fill('#l-desc', 'Fone'); await p.selectOption('#l-meio', 'novoCC'); await p.waitForTimeout(200);
+  ok(await p.evaluate(() => !document.querySelector('#w-ncc').hidden), 'escolher "+ Novo cartão" mostra os campos do cartão ali mesmo');
+  await p.fill('[name=ncNome]', 'Cartão Lilás'); await p.fill('[name=ncFecha]', '5'); await p.fill('[name=ncVence]', '12');
+  await p.click('form[data-f=lanc] [type=submit]'); await p.waitForTimeout(900);
+  const nc = await p.evaluate(() => { const T = window.__T, c = T.S.cartoes.find(x => x.nome === 'Cartão Lilás'), l = T.S.lanc.find(x => x.desc === 'Fone'); return {c:!!c, l:!!(l && c && l.cartaoId === c.id), lx:l ? l.cartaoId + '/' + l.meio : null, cid:c && c.id, sh:!!document.querySelector('form[data-f=lanc]'), t:(document.querySelector('.toast')||{}).innerText}; });
+  ok(nc.c && nc.l, `cadastrar cartão no meio do lançamento: cria o cartão e lança nele (${JSON.stringify(nc)})`);
+  ok(!erros.length, 'sem erro na página: ' + erros.join(' | '));
+  await p.close();
+}
+async function variasContas(b) {
+  const {p, erros} = await abrir(b, '2026-12-08');
+  const s0 = await p.evaluate(() => window.__T.saldoHoje());
+  ok(await p.evaluate(() => !window.__T.temContas()), 'sem conta extra: o saldo é o de sempre');
+  await p.evaluate(async () => { const T = window.__T, em = '2026-12-08T00:00:00.000Z'; await T.saveCfg({contas:{inter:{nome:'Inter', tipo:'banco', saldo:{v:300, d:T.hoje(), em}}, cart:{nome:'Carteira', tipo:'dinheiro', saldo:{v:100, d:T.hoje(), em}}}}); await new Promise(r => setTimeout(r, 300)); });
+  const s1 = await p.evaluate(() => window.__T.saldoHoje());
+  ok(Math.abs(s1 - (s0 + 400)) < 0.01, `o saldo do app soma as contas (${s0} + 300 + 100 = ${s1})`);
+  const pr = await p.evaluate(() => { const T = window.__T; return [T.parseRapido('padaria 12 no inter'), T.parseRapido('pipoca 8 em dinheiro')].map(x => ({c:x.contaId, m:x.meio, d:x.desc})); });
+  ok(pr[0].c === 'inter' && pr[0].d === 'Padaria' && pr[1].c === 'cart' && pr[1].m === 'dinheiro', `escrever o nome da conta ou "em dinheiro" escolhe a conta (${JSON.stringify(pr)})`);
+  await p.evaluate(async () => { await new Promise(r => setTimeout(r, 20)); const T = window.__T; await T.criarLanc({...T.parseRapido('padaria 12 no inter'), valor:12}); await new Promise(r => setTimeout(r, 400)); });
+  const s2 = await p.evaluate(() => ({inter:window.__T.saldoContaId('inter'), tot:window.__T.saldoHoje(), pr:window.__T.saldoContaId('principal')}));
+  ok(Math.abs(s2.inter - 288) < 0.01 && Math.abs(s2.tot - (s1 - 12)) < 0.01, `o gasto sai só do Inter (${s2.inter}) e do total (${s2.tot})`);
+  // uma conta fixa que sai do Inter e é maior que o saldo dele: o app diz quanto passar
+  const pt = await p.evaluate(async () => { const T = window.__T, f = T.S.fixos.find(x => x.tipo !== 'receita' && !x.cartaoId && T.valorFixo(x, T.ymNow()) > 300 && !T.pagoFixo(x, T.ymNow()) && +x.dia > 8);
+    if (!f) return {semFixo:true}; const db = await window.claude.use('db'), {id, ...resto} = f; await db.collection('fixos').doc(id).set({...resto, contaId:'inter'}); await new Promise(r => setTimeout(r, 400));
+    const r = T.planTransf(); return {f:f.desc, v:T.valorFixo(f, T.ymNow()), moves:r && r.moves}; });
+  ok(pt.moves && pt.moves.length && pt.moves[0].para === 'inter' && pt.moves[0].de === 'principal' && Math.abs(pt.moves[0].v - Math.ceil(pt.v - 288)) <= 1, `quanto transferir: ${JSON.stringify(pt).slice(0, 220)}`);
+  await p.evaluate(async () => { const T = window.__T; await T.saveCfg({transf:{t1:{de:'principal', para:'inter', v:5000, d:T.hoje(), em:new Date().toISOString()}}}); await new Promise(r => setTimeout(r, 300)); });
+  const s3 = await p.evaluate(() => ({tot:window.__T.saldoHoje(), inter:window.__T.saldoContaId('inter'), mv:(window.__T.planTransf() || {moves:[]}).moves.filter(m => m.para === 'inter').length}));
+  ok(Math.abs(s3.tot - s2.tot) < 0.01 && Math.abs(s3.inter - 5288) < 0.01 && s3.mv === 0, `transferir entre contas não muda o total nem vira gasto (${JSON.stringify(s3)})`);
+  await p.evaluate(() => { location.hash = '#carteiras'; }); await p.waitForTimeout(600);
+  const tela = await p.evaluate(() => document.querySelector('#main').innerText);
+  ok(/Inter/.test(tela) && /Carteira/.test(tela) && /De qual conta sai cada uma/.test(tela), 'tela Contas e carteiras mostra as contas e de qual conta sai cada uma');
+  ok(!erros.length, 'sem erro na página: ' + erros.join(' | '));
+  await p.close();
+}
 async function layoutNovo2(b) {
   const {L} = {L: (await import(require('url').pathToFileURL(require('path').join(__dirname, '..', 'app', 'lib', 'notificacao.js')).href)).lerNotificacao};
   ok(/transfer/.test(L({app:'Nubank', titulo:'Transferência enviada', texto:'Você transferiu R$ 500,00 para você mesmo no Banco Inter.'}).ignorar || ''), 'notificação de Pix para você mesmo não vira gasto');
@@ -1104,6 +1216,9 @@ async function possoComprar(b) {
   ok(await p.evaluate(() => window.__T.S.lanc.length) === n0 && Math.abs(await p.evaluate(() => window.__T.podeGastar().total) - a) < 0.01, 'simular não grava nada e não muda o pode gastar');
   await p.click('[data-a=possoComo][data-v=parc]'); await p.waitForTimeout(600);
   ok((await p.evaluate(() => document.querySelector('#ps-res').innerText)).includes('não muda o pode gastar'), 'parcelado: o pode gastar não muda');
+  await p.fill('#ps-v', '3000'); await p.waitForTimeout(600); await p.click('[data-a=possoMelhor]'); await p.waitForFunction(() => /Melhor|Nenhum jeito/.test((document.querySelector('#ps-melhor') || {}).innerText || ''), null, {timeout:30000});
+  const mel = await p.evaluate(() => ({t:document.querySelector('#ps-melhor').innerText, n:document.querySelectorAll('#ps-melhor .sl-r').length, lanc:window.__T.S.lanc.length}));
+  ok(mel.n >= 5 && mel.lanc === n0 && /À vista em|1x|x de/.test(mel.t), `melhor dia e jeito de pagar compara ${mel.n} opções sem gravar: ${mel.t.split('\n').slice(0, 2).join(' ')}`);
   ok(!erros.length, 'sem erro na página: ' + erros.join(' | '));
   await p.close();
 }
@@ -1221,6 +1336,10 @@ async function telas(b) {
     secao('WhatsApp: entender a frase'); await whatsFrase();
     secao('Layout novo: saldos e Posso comprar'); await possoComprar(b);
     secao('Layout novo: calendário, cartões, ranking, 50/30/20, WhatsApp e transferência'); await layoutNovo2(b);
+    secao('Várias contas: soma, conta pelo nome, carteira de dinheiro e quanto transferir'); await variasContas(b);
+    secao('Lançamentos: compra cancelada, várias para um cartão, cartão novo no meio'); await lancExtras(b);
+    secao('Lembretes: fatura 1 dia antes (Já paguei) e entrada do dia (Caiu)'); await lembretesApp(b);
+    secao('Foto, print, PDF e comprovante viram lançamento (só grava no Lançar)'); await arquivoLanc(b);
     secao('Mais de um controle no mesmo e-mail'); await controles(b);
     secao('Controle de cliente e aviso de mês apertado'); await controleCliente(b);
     secao('Telas'); await telas(b);

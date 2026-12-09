@@ -41,9 +41,10 @@ export async function onRequestPost({ request, env }) {
   if (s.papel === "ve" && (body.json || (Array.isArray(body.images) && body.images.length))) return resposta({ erro: "Seu acesso é só para ver e fazer perguntas." }, 403);
   if (!texto.trim() || texto.length > 60000) return resposta({ erro: "Pedido vazio ou grande demais." }, 400);
   const imagens = (Array.isArray(body.images) ? body.images : []).slice(0, 4)
-    .filter((im) => /^image\/(png|jpeg|gif|webp)$/.test(im.media_type) && typeof im.data === "string");
+    .filter((im) => /^(image\/(png|jpeg|gif|webp)|application\/pdf)$/.test(im.media_type) && typeof im.data === "string" && im.data.length < 7e6);
+  // foto, print ou PDF (comprovante, cupom, fatura): o PDF vai como documento
   const content = [
-    ...imagens.map((im) => ({ type: "image", source: { type: "base64", media_type: im.media_type, data: im.data } })),
+    ...imagens.map((im) => im.media_type === "application/pdf" ? { type: "document", source: { type: "base64", media_type: "application/pdf", data: im.data } } : { type: "image", source: { type: "base64", media_type: im.media_type, data: im.data } }),
     { type: "text", text: body.json ? `${texto}\n\nResponda somente com o JSON pedido, sem texto antes ou depois.` : texto },
   ];
 

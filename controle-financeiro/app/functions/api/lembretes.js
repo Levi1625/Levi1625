@@ -52,7 +52,7 @@ export function montar(dados, HOJE) {
   } return t; };
   for (const c of dados.cartoes || []) {
     const total = lanc.filter((l) => l.cartaoId === c.id && l.mes === M && l.tipo !== "receita").reduce((s, l) => s + (+l.valor || 0), 0) + fixosNaFatura(c);
-    if (total > 0 && !(cfg.faturasPagas && cfg.faturasPagas[`${c.id}_${M}`]) && (+c.vence || 1) - D <= 3) contas.push({ dia: +c.vence || 1, desc: "Fatura " + c.nome, v: total });
+    if (total > 0 && !(cfg.faturasPagas && cfg.faturasPagas[`${c.id}_${M}`]) && (+c.vence || 1) - D <= 3) contas.push({ dia: +c.vence || 1, desc: "Fatura " + c.nome, v: total, fat: c.nome });
   }
   contas.sort((a, b) => a.dia - b.dia);
   const caiHoje = (dados.fixos || []).filter((f) => f.tipo === "receita" && ativo(f) && !pago(f) && dia(f) === D);
@@ -114,11 +114,13 @@ export function montar(dados, HOJE) {
   const L = [...topo];
   if (hoje.length) L.push(`📅 Hoje (${ddmm})`, ...hoje.map((t) => "• " + t));
   if (amanha.length) L.push("⏭️ Amanhã", ...amanha.map((t) => "• " + t));
-  if (caiHoje.length) L.push("💰 Deve cair hoje", ...caiHoje.map((f) => `• ${f.desc} ${brl(valor(f))} → quando cair, escreva no app: recebi ${f.desc.split(/[:(–-]/)[0].trim().toLowerCase()} ${valor(f).toFixed(2).replace(".", ",")}`));
+  if (caiHoje.length) L.push("💰 Deve cair hoje", ...caiHoje.map((f) => `• ${f.desc} ${brl(valor(f))} → caiu? Toque em Caiu no app (Hoje) ou responda ao assistente: caiu o ${f.desc.split(/[:(–-]/)[0].trim().toLowerCase()}`));
   if (guardar.length) L.push("🏦 Guardar hoje (o dinheiro caiu)", ...guardar);
   if (contas.length) {
     L.push("💸 Contas", ...contas.map((c) => `• ${c.dia === D ? "Hoje" : c.dia < D ? `ATRASADA (dia ${c.dia})` : `Dia ${c.dia} (em ${c.dia - D} dia${c.dia - D > 1 ? "s" : ""})`}: ${c.desc} ${brl(c.v)}`));
     if (contas.some((c) => !c.cx)) L.push(`Total da conta: ${brl(contas.filter((c) => !c.cx).reduce((s, c) => s + c.v, 0))}`);
+    const fat = contas.filter((c) => c.fat && c.dia - D <= 1);   // 1 dia antes (ou no dia): pergunta se já pagou
+    if (fat.length) L.push(`Já pagou? Marque no app (Hoje › Já paguei) ou responda ao assistente: paguei a fatura ${fat[0].fat.split(" ")[0].toLowerCase()}`);
   }
   if (semana.length) L.push(...semana);
   L.push("✍️ Depois de pagar ou gastar, lance o valor real no app (ex.: paguei aluguel 2478 · roupas sabrina 950 viagem).");

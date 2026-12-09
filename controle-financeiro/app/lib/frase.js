@@ -67,3 +67,50 @@ export function cartaoPrincipal(dados) {
   const n = {}; for (const l of dados.lanc || []) if (l.cartaoId && l.tipo !== "receita") n[l.cartaoId] = (n[l.cartaoId] || 0) + 1;
   return cs.reduce((a, c) => ((n[c.id] || 0) > (n[a.id] || 0) ? c : a), cs[0]);
 }
+
+// Fatura de um mês = compras lançadas + contas fixas no crédito ainda não lançadas (a mesma regra do app e do lembrete).
+const ajM = (f, m) => (f.ajustes && f.ajustes[m]) || null;
+const ativoM = (f, m) => f.ativo !== false && !f.repasse && (!f.inicio || f.inicio <= m) && (!f.fim || f.fim >= m) && !(ajM(f, m) && ajM(f, m).pular);
+export function totalFatura(dados, c, M) {
+  const lanc = dados.lanc || []; let t = lanc.filter((l) => l.cartaoId === c.id && l.mes === M && l.tipo !== "receita").reduce((s, l) => s + (+l.valor || 0), 0);
+  for (const mm of [addM(M, -2), addM(M, -1), M]) for (const f of dados.fixos || []) {
+    if (f.cartaoId !== c.id || f.tipo === "receita" || !ativoM(f, mm) || lanc.some((l) => l.fixoId === f.id && (l.refMes || l.mes) === mm)) continue;
+    const [y, m] = mm.split("-").map(Number), a = ajM(f, mm), dd = Math.min(+((a && a.dia) || f.dia || 1), new Date(Date.UTC(y, m, 0)).getUTCDate());
+    if (mesFatura(`${mm}-${pad(dd)}`, c) === M) t += +((a && a.v != null) ? a.v : f.valor) || 0;
+  }
+  return Math.round(t * 100) / 100;
+}
+export const vencFatura = (c, M) => { const [y, m] = M.split("-").map(Number); return `${M}-${pad(Math.min(Math.max(1, +c.vence || 10), new Date(Date.UTC(y, m, 0)).getUTCDate()))}`; };
+
+// Respostas aos lembretes, sem valor escrito: "paguei a fatura (do nubank)" e "caiu o salário".
+// Fatura: a que vence primeiro, ainda não marcada paga, de 10 dias atrás até 10 dias à frente. Entrada: a conta fixa de
+// entrada do mês que ainda não foi recebida e tem a palavra escrita (ou a única de hoje para trás).
+export function lerAcao(txt, dados, HOJE) {
+  const t = sa(txt), M = HOJE.slice(0, 7), cfg = dados.config || {}, cs = dados.cartoes || [];
+  if (VALOR.test(t.replace(/\b\d{1,2}\/\d{1,2}\b/g, " "))) return null;
+  const fm = t.match(/^(?:ja )?(?:paguei|pago|quitei)\s+(?:a\s+)?fatura\b\s*(?:d[oa]s?\s+|no\s+|na\s+)?(.*)$/);
+  if (fm) {
+    const alvo = fm[1].replace(/\b(cartao|de|do|da|hoje)\b/g, " ").trim();
+    const lista = alvo ? cs.filter((c) => sa(c.nome).split(/[^a-z0-9]+/).some((w) => w.length > 2 && alvo.includes(w))) : (cartaoPrincipal(dados) ? [cartaoPrincipal(dados)] : []);
+    const ops = [];
+    for (const c of lista) for (const m of [addM(M, -1), M, addM(M, 1)]) {
+      const v = totalFatura(dados, c, m), d = vencFatura(c, m);
+      if (v > 0.5 && !(cfg.faturasPagas && cfg.faturasPagas[`${c.id}_${m}`]) && d >= addDia(HOJE, -10) && d <= addDia(HOJE, 10)) ops.push({ acao: "fatura", cid: c.id, nome: c.nome, m, v, venc: d });
+    }
+    ops.sort((a, b) => (a.venc < b.venc ? -1 : 1));
+    return ops[0] || { acao: "nada", msg: alvo ? `Não achei fatura aberta do cartão "${fm[1]}" vencendo perto de hoje.` : "Não achei fatura aberta vencendo perto de hoje." };
+  }
+  const em = t.match(/^(?:ja )?(?:caiu|recebi|entrou)\s+(?:o\s+|a\s+|meu\s+|minha\s+)?(.+)$/);
+  if (em) {
+    const alvo = em[1].trim(), pago = (f) => (dados.lanc || []).some((l) => l.fixoId === f.id && (l.refMes || l.mes) === M);
+    const dia = (f) => Math.min(+((ajM(f, M) && ajM(f, M).dia) || f.dia || 1), 31);
+    const abertos = (dados.fixos || []).filter((f) => f.tipo === "receita" && ativoM(f, M) && !pago(f));
+    const ws = alvo.split(/[^a-z0-9]+/).filter((w) => w.length > 2);
+    const f = abertos.find((x) => ws.some((w) => sa(x.desc).split(/[^a-z0-9]+/).some((y) => y.startsWith(w) || w.startsWith(y) && y.length > 3)))
+      || (/^(salario|pagamento|dinheiro)$/.test(alvo) ? abertos.filter((x) => dia(x) <= +HOJE.slice(8)).sort((a, b) => dia(b) - dia(a))[0] : null);
+    if (!f) return null;
+    const a = ajM(f, M), v = +((a && a.v != null) ? a.v : f.valor) || 0;
+    return { acao: "lanc", tipo: "receita", valor: v, desc: f.desc, cat: f.cat || "Salário", data: HOJE, meio: "pix", nparc: 1, fixoId: f.id, refMes: M, fixoDesc: f.desc };
+  }
+  return null;
+}
