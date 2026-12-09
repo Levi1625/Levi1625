@@ -13,6 +13,9 @@ const NAO = [/recusad|negad|nao aprovad|nao foi aprovad|bloquead|nao autorizad/,
   /agendad|programad|sera (enviado|feito|debitado)|aguardando|em processamento|pendente de/, /oferta|promo[cç]ao|cashback disponivel|convite|indique|ganhe|parabens|emprestimo pre/,
   /pagamento (da|de sua|da sua) fatura|fatura paga|recebemos (o )?pagamento/, /rendeu|rendimento|cdb|investimento|resgate automatico/];
 
+// transferência para você mesmo (outra conta sua, mesma titularidade): o dinheiro continua seu
+const TRANSF = /para (voce|vc) mesm|para (a )?sua (propria|outra) conta|mesma titularidade|entre (as )?suas contas|transferencia entre contas|para sua caixinha|(guardou|guardado|aplicou|aplicado) (na|em) (sua )?caixinha|resgat\w* da (sua )?caixinha/;
+
 // valores "R$ 1.234,56" no texto, sem os de saldo/limite (ex.: "Saldo disponível: R$ 500,00")
 function valores(t) {
   const limpo = t.replace(/(saldo|limite|disponivel|dispon[ií]vel)[^.;\n]{0,25}r\$\s*[\d.]+,\d{2}/gi, " ");
@@ -39,6 +42,7 @@ export function lerNotificacao(n) {
   const orig = `${tit}. ${txt}`.replace(/\s+/g, " ").trim(), s = sa(orig), sapp = sa(app);
   if (!/r\$\s*\d/i.test(orig)) return { ignorar: "sem valor" };
   for (const re of NAO) if (re.test(s)) return { ignorar: "aviso, não é gasto nem entrada" };
+  if (TRANSF.test(s)) return { ignorar: "transferência entre as suas contas, não é gasto" };
   const vs = valores(orig); if (!vs.length) return { ignorar: "sem valor" };
   const valor = vs[0];
   const estorno = /estorn|devolu[cç]|reembols|cancelamento da compra|compra cancelada/.test(s);

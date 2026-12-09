@@ -1049,6 +1049,41 @@ async function whatsFrase() {
   ok(L('oi tudo bem', H) === null, 'sem valor não vira lançamento');
   ok(P('quanto posso gastar?') && P('quanto gastei de mercado') && !P('mercado 45'), 'pergunta não vira gasto');
 }
+async function layoutNovo2(b) {
+  const {L} = {L: (await import(require('url').pathToFileURL(require('path').join(__dirname, '..', 'app', 'lib', 'notificacao.js')).href)).lerNotificacao};
+  ok(/transfer/.test(L({app:'Nubank', titulo:'Transferência enviada', texto:'Você transferiu R$ 500,00 para você mesmo no Banco Inter.'}).ignorar || ''), 'notificação de Pix para você mesmo não vira gasto');
+  ok(L({app:'Nubank', titulo:'Pix recebido', texto:'Você recebeu um Pix de R$ 80,10 de Fulana de Tal para sua conta.'}).tipo === 'receita', 'Pix recebido de outra pessoa continua entrada');
+  const {p, erros} = await abrir(b, '2026-12-08');
+  await p.evaluate(() => { localStorage.setItem('bolso:layoutNovo', '1'); window.__T.render(); }); await p.waitForTimeout(400);
+  ok(!!(await p.$('[data-a=falarLancar]')), 'Hoje: botão Falar para lançar');
+  ok(!!(await p.$('#waFloat')), 'botão do WhatsApp flutuando aparece com o layout novo');
+  await p.evaluate(() => { location.hash = '#contas'; }); await p.waitForTimeout(700);
+  const cal = await p.evaluate(() => { const T = window.__T, m = T.ymNow(), cel = [...document.querySelectorAll('#calDinheiro .cd[data-d]')], ult = cel[cel.length - 1], lm = T.linhaMes(m);
+    return {n: cel.length, ult: ult && +ult.dataset.v, fim: lm.saldoD ? Math.round(lm.saldoD[lm.nd]) : null, cores: cel.some(c => /cd-(ok|warn|neg)/.test(c.className))}; });
+  ok(cal.n > 0 && cal.cores, `Mês: calendário do dinheiro colorido (${cal.n} dias)`);
+  ok(cal.fim != null && Math.abs(cal.ult - cal.fim) <= 1, `calendário: o último dia é o fim do mês do app (${cal.ult} × ${cal.fim})`);
+  await p.click('[data-a=calMes][data-d="-1"]'); await p.waitForTimeout(500);
+  const rk = await p.evaluate(() => { const T = window.__T, m = T.S.calMes, isF = l => !!(l.fixoId || l.empId || l.fixo); const L = T.S.lanc.filter(l => l.tipo === 'despesa' && String(l.data || '').slice(0, 7) === m && !isF(l) && !l.grupo && !l.objId && l.cat !== 'Repasse');
+    const by = {}; L.forEach(l => { by[l.cat] = (by[l.cat] || 0) + (+l.valor || 0); }); const top = Object.entries(by).sort((a, b) => b[1] - a[1])[0]; const e = document.querySelector('#ranking .rk');
+    return {m, n: L.length, top: top && top[0], prim: e ? e.dataset.c : null}; });
+  ok(rk.n > 0 && rk.prim === rk.top, `Mês: ranking das categorias de ${rk.m} começa pela maior (${rk.prim} × ${rk.top}, ${rk.n} gastos)`);
+  await p.click('[data-a=calMes][data-d="1"]'); await p.waitForTimeout(400);
+  await p.click('#calDinheiro .cd[data-d]'); await p.waitForTimeout(300);
+  await p.evaluate(() => { window.__T.S.contasAba = 'cartoes'; window.__T.render(); }); await p.waitForTimeout(400);
+  const cc = await p.evaluate(() => [...document.querySelectorAll('.ccard')].map(x => x.innerText.replace(/\s+/g, ' ')));
+  ok(cc.length > 0 && cc.every(t => /Fatura de/.test(t) && /vence/.test(t)), `cartões com a cor do banco: ${cc[0] || 'nenhum'}`);
+  await p.evaluate(() => { location.hash = '#planos'; }); await p.waitForTimeout(700);
+  const rg = await p.evaluate(() => { const e = document.querySelector('#regra503020'); return e ? e.innerText.replace(/\s+/g, ' ') : ''; });
+  ok(/Essencial/.test(rg) && /Estilo de vida/.test(rg) && /(Sobrou|Faltou)/.test(rg), `Ano: 50/30/20 (${rg.slice(0, 120)})`);
+  const n0 = await p.evaluate(() => window.__T.S.lanc.length);
+  await p.evaluate(() => window.__T.enviarChat ? window.__T.enviarChat('transferi 500 para minha conta do inter') : null); await p.waitForTimeout(800);
+  const tr = await p.evaluate(() => window.__T.S.chat ? window.__T.S.chat.slice(-1)[0].h : '');
+  ok(/não é gasto/.test(tr || '') && await p.evaluate(() => window.__T.S.lanc.length) === n0, 'escrever "transferi 500 para minha conta do inter" não vira gasto');
+  await p.evaluate(() => { localStorage.removeItem('bolso:layoutNovo'); window.__T.render(); }); await p.waitForTimeout(400);
+  ok(!(await p.$('#waFloat')) && !(await p.$('#calDinheiro')), 'layout novo desligado: sem botão flutuante e sem calendário novo');
+  ok(!erros.length, 'sem erro na página: ' + erros.join(' | '));
+  await p.close();
+}
 async function possoComprar(b) {
   const {p, erros} = await abrir(b, '2026-12-08');
   ok(!(await p.$('.saldos')), 'layout novo desligado: a tela Hoje fica como antes');
@@ -1179,6 +1214,7 @@ async function telas(b) {
     secao('Lançar sozinho pelas notificações'); await capturaBanco(b);
     secao('WhatsApp: entender a frase'); await whatsFrase();
     secao('Layout novo: saldos e Posso comprar'); await possoComprar(b);
+    secao('Layout novo: calendário, cartões, ranking, 50/30/20, WhatsApp e transferência'); await layoutNovo2(b);
     secao('Mais de um controle no mesmo e-mail'); await controles(b);
     secao('Controle de cliente e aviso de mês apertado'); await controleCliente(b);
     secao('Telas'); await telas(b);
