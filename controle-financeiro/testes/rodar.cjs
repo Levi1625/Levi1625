@@ -1107,6 +1107,25 @@ async function arquivoLanc(b) {
   ok(await p.evaluate(() => /Padaria Sol/.test((document.querySelector('#chatlog') || {}).innerText || '') && !!document.querySelector('#chatlog [data-a=arqLancar]') && !window.__T.S.lanc.some(l => l.desc === 'Padaria Sol')), 'foto compartilhada pelo celular abre o Lançar, lê e espera o Lançar');
   ok(!erros.length, 'sem erro na página: ' + erros.join(' | ')); await p.close();
 }
+async function repetidosRitmo(b) {
+  const {p, erros} = await abrir(b, '2026-12-08');
+  await p.evaluate(async () => { const T = window.__T;
+    for (const [m, d] of [['2026-09', 27], ['2026-10', 27], ['2026-11', 27]]) { await T.criarLanc({tipo:'despesa', valor:54.9, desc:'Clube do Livro Ler Mais', cat:'Outros', data:`${m}-${d}`, meio:'pix', nparc:1}); await T.criarLanc({tipo:'despesa', valor:120, desc:'Estacionamento Centro', cat:'Transporte', data:`${m}-19`, meio:'pix', nparc:1}); }
+    for (const m of ['2026-09', '2026-10', '2026-11']) await T.criarLanc({tipo:'despesa', valor:400, desc:'Lazer', cat:'Lazer', data:`${m}-05`, meio:'pix', nparc:1});
+    await T.criarLanc({tipo:'despesa', valor:10, desc:'Loja Qualquer', cat:'Compras', data:'2026-11-03', meio:'pix', nparc:1});
+    await new Promise(r => setTimeout(r, 600)); });
+  const R = await p.evaluate(() => window.__T.repetidos().map(x => x.desc));
+  ok(R.includes('Clube do Livro Ler Mais') && R.includes('Estacionamento Centro') && !R.includes('Loja Qualquer') && !R.includes('Lazer'), `acha os gastos que se repetem todo mês (${R.join(', ')})`);
+  await p.evaluate(() => { location.hash = '#fixos'; }); await p.waitForTimeout(600);
+  ok(await p.evaluate(() => !!document.querySelector('#repetidos [data-a=repSim]')), 'Contas fixas mostra "Achamos gastos que se repetem" com Sim / Não é');
+  await p.evaluate(() => [...document.querySelectorAll('#repetidos [data-a=repSim]')].find(b => b.closest('div').parentElement.innerText.includes('Clube')).click()); await p.waitForTimeout(800);
+  const f = await p.evaluate(() => { const T = window.__T, fx = T.S.fixos.find(x => x.desc === 'Clube do Livro Ler Mais'); return {fx:!!fx && fx.valor === 54.9 && fx.dia === 27, ligado:T.S.lanc.some(l => l.desc === 'Clube do Livro Ler Mais' && l.data === '2026-11-27' && l.fixoId === (fx && fx.id)), some:!T.repetidos().some(x => /Clube/.test(x.desc))}; });
+  ok(f.fx && f.ligado && f.some, `"Sim, todo mês" vira conta fixa (valor e dia) e sai da lista (${JSON.stringify(f)})`);
+  await p.evaluate(() => document.querySelector('#repetidos [data-a=repNao]').click()); await p.waitForTimeout(700);
+  ok(await p.evaluate(() => !window.__T.repetidos().some(x => /Estacionamento/.test(x.desc)) && !window.__T.S.fixos.some(x => /Estacionamento/.test(x.desc))), '"Não é" não pergunta mais e não cria nada');
+  ok(await p.evaluate(() => { const T = window.__T; return T.ritmoDia(400, 700, '2026-12') === 15 && T.ritmoDia(100, 700, '2026-12') === null && T.ritmoDia(800, 700, '2026-12') === null; }), 'no ritmo de agora: R$ 400 em 8 dias passa de R$ 700 no dia 15; devagar ou já passou não avisa');
+  ok(!erros.length, 'sem erro na página: ' + erros.join(' | ')); await p.close();
+}
 async function lancExtras(b) {
   const {p, erros} = await abrir(b, '2026-12-08');
   const grava = (id, d) => p.evaluate(async ([id, d]) => { const db = await window.claude.use('db'); await db.collection('lanc').doc(id).set(d); await new Promise(r => setTimeout(r, 900)); await window.__T.processarCapturas(); await new Promise(r => setTimeout(r, 600)); }, [id, d]);
@@ -1340,6 +1359,7 @@ async function telas(b) {
     secao('Lançamentos: compra cancelada, várias para um cartão, cartão novo no meio'); await lancExtras(b);
     secao('Lembretes: fatura 1 dia antes (Já paguei) e entrada do dia (Caiu)'); await lembretesApp(b);
     secao('Foto, print, PDF e comprovante viram lançamento (só grava no Lançar)'); await arquivoLanc(b);
+    secao('Gastos que se repetem viram conta fixa; no ritmo de agora passa do previsto no dia X'); await repetidosRitmo(b);
     secao('Mais de um controle no mesmo e-mail'); await controles(b);
     secao('Controle de cliente e aviso de mês apertado'); await controleCliente(b);
     secao('Telas'); await telas(b);

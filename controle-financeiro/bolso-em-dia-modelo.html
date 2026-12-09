@@ -1779,7 +1779,7 @@ function vContasHoje() {
   cortar.sort((a, b) => b.acima - a.acima || b.falta - a.falta);
   const totAcima = sum(cortar, x => x.acima), totFalta = sum(cortar, x => x.falta);
   const blocoSim = cortar.length ? `<section class="sec2" id="cortar"><div class="sec2-h"><h2 style="text-transform:none">Dá para cortar</h2><span class="small" style="text-align:right">${atualM && totAcima > 0.5 ? `<b class="num neg">${brl0(totAcima)}</b> acima do previsto` : `falta gastar <b class="num">${brl0(totFalta)}</b>`}</span></div><p class="small muted" style="margin:-4px 0 6px">O dia a dia e a comida: é aqui que o salário e o vale vazam. ${atualM ? 'Cada linha mostra o que já foi e o previsto; onde passou, é onde dá para gastar menos.' : 'O que está previsto para o mês.'}</p>
-    ${cortar.map(x => `<div class="li" data-a="prevCat" data-c="${esc(x.c)}" data-m="${m}" data-g="${x.com ? 'com' : 'dia'}" role="button" tabindex="0">${catIco(x.c, 'despesa')}<span class="tx"><span class="t1">${esc(x.nome)}${x.com ? ' <span class="tag">comida</span>' : ''}</span><span class="t2" style="white-space:normal">${atualM ? `já foi ${brl0(x.g)} · previsto ${brl0(x.pv)}` : `previsto ${brl0(x.pv)}`}${x.md > 0.5 && Math.abs(x.md - x.pv) > 0.5 ? ` · média ${brl0(x.md)}` : ''}${x.acima > 0.5 ? ` · <span class="neg">${brl0(x.acima)} acima</span>` : ''}</span></span><span class="am">${x.passou > 0.5 ? '<span class="neg">passou</span>' : brl0(x.falta)}</span><span class="chev">›</span></div>`).join('')}</section>` : '';
+    ${cortar.map(x => `<div class="li" data-a="prevCat" data-c="${esc(x.c)}" data-m="${m}" data-g="${x.com ? 'com' : 'dia'}" role="button" tabindex="0">${catIco(x.c, 'despesa')}<span class="tx"><span class="t1">${esc(x.nome)}${x.com ? ' <span class="tag">comida</span>' : ''}</span><span class="t2" style="white-space:normal">${atualM ? `já foi ${brl0(x.g)} · previsto ${brl0(x.pv)}` : `previsto ${brl0(x.pv)}`}${x.md > 0.5 && Math.abs(x.md - x.pv) > 0.5 ? ` · média ${brl0(x.md)}` : ''}${x.acima > 0.5 ? ` · <span class="neg">${brl0(x.acima)} acima</span>` : ''}${atualM && novoLayout() && x.acima <= 0.5 && ritmoDia(x.g, x.pv, m) ? ` · <span style="color:var(--warn)">no ritmo de agora, passa do previsto no dia ${ritmoDia(x.g, x.pv, m)}</span>` : ''}</span></span><span class="am">${x.passou > 0.5 ? '<span class="neg">passou</span>' : brl0(x.falta)}</span><span class="chev">›</span></div>`).join('')}</section>` : '';
   // entrou a mais: férias, 13º, PLR… já com destino, antes de parecer sobra
   const extras = extrasMes(m);
   let blocoMais = '';
@@ -3089,6 +3089,27 @@ function extratoLista() {
 }
 
 /* ---------- FIXOS ---------- */
+// No ritmo de agora (gasto até hoje ÷ dias que passaram), em que dia a categoria passa do previsto? null = não passa neste mês.
+function ritmoDia(g, pv, m) { const d = +hoje().slice(8), nd = diasNoMes(m); if (m !== ymNow() || d < 3 || !(g > 0) || !(pv > 0) || g >= pv) return null;
+  const X = Math.floor(pv / (g / d)) + 1; return X > d && X <= nd ? X : null; }
+// Gastos que se repetem e ainda não são contas fixas: mesmo nome em 3 meses ou mais (dos últimos 4), valor parecido,
+// o último há menos de 45 dias. Fora: comida, parcelas, planos, contas fixas e o que a pessoa disse que não é.
+const chaveRep = d => norm(d).replace(/\d+/g, ' ').replace(/\b(pix|compra|pagamento|pag|debito|credito|cartao|parcela|para|de|do|da|em|no|na)\b/g, ' ').split(' ').filter(w => w.length > 2).slice(0, 2).join(' ');
+function repetidos() {
+  const ini = addM(ymNow(), -3), ign = S.cfg.repIgn || {}, G = {};
+  S.lanc.forEach(l => { if (l.tipo === 'receita' || l.fixoId || l.grupo || l.objId || l.empId || l.revisar || !l.data || l.data.slice(0, 7) < ini || l.cat === 'Repasse' || vaCats().includes(l.cat)) return;
+    const k = chaveRep(l.desc || ''); if (!k || ign[k] || norm(l.desc || '') === norm(l.cat || '') || norm(l.desc || '') === norm(nomeDia(l.cat || ''))) return; /* "Lazer 400" é gasto do dia a dia, não cobrança */ (G[k] = G[k] || []).push(l); });
+  const fx = S.fixos.map(f => chaveRep(f.desc || ''));
+  return Object.entries(G).map(([k, a]) => { a.sort((x, y) => x.data < y.data ? -1 : 1); const ms = new Set(a.map(l => l.data.slice(0, 7))), vs = a.map(l => +l.valor || 0), ult = a[a.length - 1];
+    if (ms.size < 3 || a.length > ms.size + 1 || Math.max(...vs) > Math.min(...vs) * 1.25 + 2 || ddiff(ult.data, hoje()) > 45 || fx.some(f => f && (f === k || f.includes(k) || k.includes(f)))) return null;
+    return {k, n:a.length, ult, v:r2(+ult.valor), dia:+ult.data.slice(8), desc:ult.desc, cat:ult.cat}; }).filter(Boolean).sort((a, b) => b.v - a.v);
+}
+function repetidosHTML() { const R = repetidos(); if (!R.length) return '';
+  return `<section class="sec2" id="repetidos" style="margin-bottom:14px"><b>Achamos gastos que se repetem</b><p class="small muted" style="margin:2px 0 6px">${R.length} cobrança${R.length > 1 ? 's' : ''} que parece${R.length > 1 ? 'm' : ''} mensal e ainda não é conta fixa · ${brl0(sum(R, x => x.v))}/mês</p>${R.map(x => `<div style="border-top:1px solid var(--line);padding:8px 0 2px"><div class="row" style="gap:8px;flex-wrap:nowrap"><span style="flex:1;min-width:0"><b>${esc(x.desc)}</b><br><span class="small muted">${brl(x.v)} · ${x.n} vezes · última em ${dCurto(x.ult.data)} · ${esc(x.cat)}</span></span></div>${soVer() ? '' : `<div class="row" style="gap:6px;margin-top:6px"><button class="btn sm pri" data-a="repSim" data-k="${esc(x.k)}">Sim, todo mês</button><button class="btn sm" data-a="repNao" data-k="${esc(x.k)}">Não é</button></div>`}</div>`).join('')}</section>`; }
+A.repSim = async el => { const x = repetidos().find(r => r.k === el.dataset.k); if (!x) return; const l = x.ult, m = l.data.slice(0, 7);
+  try { const fid = await put(COLS.fixos, null, strip({tipo:'despesa', desc:l.desc, valor:x.v, cat:l.cat, dia:x.dia, meio:l.meio || 'pix', ...(l.cartaoId ? {cartaoId:l.cartaoId} : {}), ...(l.contaId ? {contaId:l.contaId} : {}), inicio:m, ativo:true}));
+    await put(COLS.lanc, l.id, {...strip(l), fixoId:fid, refMes:m}); _flx = null; toast(`${l.desc} virou conta fixa: ${brl(x.v)} todo dia ${x.dia}. Sai da média do dia a dia.`, 6000); } catch (_) {} };
+A.repNao = async el => { try { await saveCfg({repIgn:{...(S.cfg.repIgn || {}), [el.dataset.k]:true}}); toast('Ok, não pergunto mais.'); } catch (_) {} };
 function vFixos() {
   const m = S.mes, r = resumo(m), ro = soVer();
   const fx = fixosAtivos(m), em = empsAtivos(m), vf = f => valorFixo(f, m);
@@ -3100,6 +3121,7 @@ function vFixos() {
   const totR = sum(recF, vf) + sum(emR, e => +e.parcela || 0) + extrasR, totF = sum(despF, vf) + sum(emD, e => +e.parcela || 0), totV = sum(varCats, c => +orc[c] || 0), sobra = totR - totF - totV;
   const fut = fluxo(), pior = fut.length ? fut.reduce((a, b) => b.livre < a.livre ? b : a) : null, fx0 = fut.find(x => x.m === m);
   let h = header('Contas e limites', 'Tudo o que entra e sai todo mês') + exBanner();
+  h += repetidosHTML();
   // resumo: o mesmo cálculo da projeção (Planos, Análise e Contas usam esta mesma conta)
   if (fx0) { const P = partesMes(fx0, fut.indexOf(fx0)), objT = sum(Object.values(P.obj), v => v), res = fx0.entra - fx0.sai - fx0.cobre, atual = m === ymNow();
     const T = Math.max(1, fx0.entra, P.fx + P.fat + P.dia + objT), pc = v => (Math.max(0, v) / T * 100).toFixed(1);
