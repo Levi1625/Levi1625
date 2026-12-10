@@ -1126,6 +1126,93 @@ async function repetidosRitmo(b) {
   ok(await p.evaluate(() => { const T = window.__T; return T.ritmoDia(400, 700, '2026-12') === 15 && T.ritmoDia(100, 700, '2026-12') === null && T.ritmoDia(800, 700, '2026-12') === null; }), 'no ritmo de agora: R$ 400 em 8 dias passa de R$ 700 no dia 15; devagar ou já passou não avisa');
   ok(!erros.length, 'sem erro na página: ' + erros.join(' | ')); await p.close();
 }
+async function animacoes(b) {
+  const p = await b.newPage({viewport:{width:390, height:844}}); const erros = []; p.on('pageerror', e => erros.push(e.message));
+  await p.addInitScript(() => { localStorage.setItem('bolso:layoutNovo', '1'); });
+  await p.clock.setFixedTime(new Date('2026-12-08T10:00:00')); await p.goto(ARQ); await p.waitForTimeout(6000);
+  ok(await p.evaluate(() => document.body.classList.contains('anim')), 'layout novo: animações ligadas');
+  await p.evaluate(() => { location.hash = '#contas'; }); await p.waitForTimeout(500);
+  ok(await p.evaluate(() => document.querySelector('#main').classList.contains('entra')), 'trocar de tela anima de novo');
+  await p.evaluate(() => { location.hash = '#inicio'; }); await p.waitForTimeout(500);
+  const antes = await p.evaluate(() => document.querySelector('[data-cnt=pode]').textContent);
+  await p.evaluate(async () => { await window.__T.criarLanc({tipo:'despesa', valor:200, desc:'Cinema', cat:'Lazer', data:'2026-12-08', meio:'pix', nparc:1}); });
+  await p.waitForTimeout(250);
+  const meio = await p.evaluate(() => document.querySelector('[data-cnt=pode]').textContent); await p.waitForTimeout(900);
+  const depois = await p.evaluate(() => document.querySelector('[data-cnt=pode]').textContent);
+  const n = t => +t.replace(/[^\d,-]/g, '').replace(',', '.');
+  ok(n(antes) - n(depois) > 150 && n(meio) !== n(depois), `o pode gastar anda do valor antigo até o novo (${antes} → ${meio} → ${depois})`);
+  ok(await p.evaluate(() => !document.querySelector('#main').classList.contains('entra')), 'atualizar os dados na mesma tela não anima a tela inteira de novo');
+  await p.evaluate(() => window.__T.toast('Lançado · teste', 3000)); await p.waitForTimeout(100);
+  ok(await p.evaluate(() => !!document.querySelector('#toast .tt') && !!document.querySelector('#toast .ok-ic')), 'aviso com o ✓ desenhado e a barrinha do tempo');
+  await p.evaluate(() => window.__T.A.animToggle()); await p.waitForTimeout(300);
+  ok(await p.evaluate(() => !document.body.classList.contains('anim') && document.body.classList.contains('novo')), 'a chave Animações desliga só o movimento');
+  await p.evaluate(() => window.__T.A.animToggle()); await p.waitForTimeout(200);
+  ok(!erros.length, 'sem erro na página: ' + erros.join(' | ')); await p.close();
+}
+async function destaques(b) {
+  const p = await b.newPage({viewport:{width:390, height:844}}); const erros = []; p.on('pageerror', e => erros.push(e.message));
+  await p.addInitScript(() => { localStorage.setItem('bolso:layoutNovo', '1'); });
+  await p.clock.setFixedTime(new Date('2026-12-08T10:00:00')); await p.goto(ARQ); await p.waitForTimeout(6000);
+  const g = await p.evaluate(() => { const s = document.querySelector('#projGraf'); return s && {txt:s.innerText, pts:JSON.parse(s.querySelector('.pg-svg').dataset.pts).length}; });
+  ok(g && g.pts > 20 && /menor saldo será/.test(g.txt), 'Hoje: gráfico da projeção do dinheiro com o menor saldo (' + (g && g.pts) + ' dias)');
+  const bate = await p.evaluate(() => { const T = window.__T, lm = T.linhaMes('2027-01'), pts = JSON.parse(document.querySelector('.pg-svg').dataset.pts), u = pts.find(x => x[0] === '2027-01-15'); return u && lm.saldoD[15] != null ? Math.abs(u[1] - lm.saldoD[15]) < 1 : null; });
+  ok(bate !== false, 'o gráfico usa o mesmo saldo do calendário do dinheiro');
+  await p.click('[data-a=projN][data-n="12"]'); await p.waitForTimeout(500);
+  ok(await p.evaluate(() => JSON.parse(document.querySelector('.pg-svg').dataset.pts).length > 300), 'trocar para 12 meses mostra o ano todo');
+  await p.evaluate(() => { location.hash = '#contas'; }); await p.waitForTimeout(700);
+  const m = await p.evaluate(() => ({d:(document.querySelector('#destaques') || {}).innerText || '', c:(document.querySelector('#comprometido') || {}).innerText || '', e:(document.querySelector('#entradasMes') || {}).innerText || ''}));
+  ok(/Destaques de dezembro/.test(m.d) && /mesmo período do mês passado/.test(m.d), 'Mês: destaques (comparando com o mesmo período do mês passado)');
+  ok(/Já sai comprometido em dezembro/.test(m.c) && /Contas fixas/.test(m.c), 'Mês: já sai comprometido (contas fixas, assinaturas, parcelas)');
+  ok(/do esperado já entrou/.test(m.e), 'Mês: entradas, % do esperado que já entrou');
+  const r = await p.evaluate(() => window.__T.ritmoObj ? window.__T.ritmoObj({alvo:'2027-12', movs:[{d:'2026-10-05', v:300}, {d:'2026-11-05', v:300}, {d:'2026-09-05', v:300}]}, 3600) : '');
+  ok(/No seu ritmo \(R\$\s?300\/mês\), chega em/.test(r) && /guarde <b>R\$\s?300<\/b>/.test(r), 'objetivo: no seu ritmo chega em…, e quanto guardar por mês para o prazo: ' + r.replace(/<[^>]+>/g, ''));
+  ok(!erros.length, 'sem erro na página: ' + erros.join(' | ')); await p.close();
+}
+async function telasNovas(b) {
+  const p = await b.newPage({viewport:{width:390, height:844}}); const erros = []; p.on('pageerror', e => erros.push(e.message));
+  await p.addInitScript(() => { localStorage.setItem('bolso:layoutNovo', '1'); });
+  await p.clock.setFixedTime(new Date('2026-12-08T10:00:00')); await p.goto(ARQ); await p.waitForTimeout(6000);
+  const grava = (id, d) => p.evaluate(async ([id, d]) => { const db = await window.claude.use('db'); await db.collection('lanc').doc(id).set(d); await new Promise(r => setTimeout(r, 900)); await window.__T.processarCapturas(); await new Promise(r => setTimeout(r, 700)); }, [id, d]);
+  const cap = (data, em) => ({tipo:'despesa', valor:100, desc:'Pix Vivo Fibra', data, mes:data.slice(0, 7), meio:'pix', nparc:1, revisar:true, cap:{app:'Nubank', titulo:'Pix enviado', texto:'', banco:'nubank', final:'', em}, criado:em});
+  // captura vira pergunta: é a sua conta fixa Internet?
+  await grava('cap-q1', cap('2026-12-08', '2026-12-08T12:00:00.000Z'));
+  const q = await p.evaluate(() => (document.querySelector('#capPergunta') || {}).innerText || '');
+  ok(/É a sua conta fixa Internet\?/.test(q) && /Sim, e as próximas/.test(q), 'Hoje: o que chegou pela notificação vira pergunta (é a conta fixa Internet?)');
+  await p.click('#capPergunta [data-a=capFixo][data-s="1"]'); await p.waitForTimeout(900);
+  const l1 = await p.evaluate(() => { const l = window.__T.S.lanc.find(x => x.id === 'cap-q1'); return l && {f:l.fixoId, r:l.refMes, rv:!!l.revisar}; });
+  ok(l1 && l1.f === 'fx-internet' && l1.r === '2026-12' && !l1.rv, 'Sim: a captura paga a Internet de dezembro e sai da conferência');
+  await grava('cap-q2', cap('2027-01-08', '2027-01-08T12:00:00.000Z'));
+  const l2 = await p.evaluate(() => { const l = window.__T.S.lanc.find(x => x.id === 'cap-q2'); return l && {f:l.fixoId, r:l.refMes, rv:!!l.revisar}; });
+  ok(l2 && l2.f === 'fx-internet' && l2.r === '2027-01' && !l2.rv, '"e as próximas": a do mês seguinte já entra como Internet, sem perguntar');
+  await grava('cap-q3', {...cap('2026-12-08', '2026-12-08T13:00:00.000Z'), valor:37.5, desc:'Compra Padaria Trigo Bom', meio:'debito', cat:'Restaurantes e lanches'});
+  ok(/É gasto de/.test(await p.evaluate(() => (document.querySelector('#capPergunta') || {}).innerText || '')), 'gasto que não é conta fixa: pergunta a categoria');
+  // cartões em pilha, com a fatura vencida marcada
+  await p.evaluate(() => { location.hash = '#cartoes'; }); await p.waitForTimeout(700);
+  const st = await p.evaluate(() => ({tiras:document.querySelectorAll('.cc-tira').length, frente:(document.querySelector('.cstack .ccard b') || {}).textContent, atr:!!document.querySelector('.cstack .cc-atr, .cstack p.neg')}));
+  ok(st.tiras >= 1 && st.frente, 'Cartões: em pilha no celular (' + (st.tiras + 1) + ' cartões)');
+  ok(st.atr, 'fatura vencida e não paga aparece em vermelho');
+  ok(await p.evaluate(() => { const T = window.__T, c = T.S.cartoes[0], s0 = T.S.cfg.saldo; T.S.cfg.saldo = {...s0, d:'2026-12-31'}; const r = T.faturaAtrasada(c); T.S.cfg.saldo = s0; return r === null; }), 'fatura que venceu antes do saldo informado não aparece como vencida (o saldo já considera paga)');
+  const nome = await p.evaluate(() => document.querySelector('.cc-tira b').textContent); await p.click('.cc-tira'); await p.waitForTimeout(400);
+  ok(await p.evaluate(() => document.querySelector('.cstack .ccard b').textContent) === nome, 'tocar num cartão de trás traz ele para a frente');
+  // organizar a Hoje
+  await p.evaluate(() => { location.hash = '#inicio'; }); await p.waitForTimeout(700);
+  const ord0 = await p.evaluate(() => [...document.querySelectorAll('#main .vh2 > section')].map(e => e.id || (e.querySelector('h2') || {}).textContent));
+  await p.click('[data-a=organizar]'); await p.waitForTimeout(300);
+  await p.evaluate(() => { const b = [...document.querySelectorAll('.org-i')].find(x => /Próximos pagamentos/.test(x.innerText)); b.querySelector('[data-d="-1"]').click(); }); await p.waitForTimeout(300);
+  await p.evaluate(() => { const b = [...document.querySelectorAll('.org-i')].find(x => /Projeção do dinheiro/.test(x.innerText)); [...b.querySelectorAll('button')].find(x => /Esconder/.test(x.textContent)).click(); }); await p.waitForTimeout(300);
+  { const box = async t => p.evaluate(t => { const r = [...document.querySelectorAll('.org-i')].find(x => x.innerText.includes(t)); const b = r.querySelector('.org-h').getBoundingClientRect(); return [b.x + b.width / 2, b.y + b.height / 2]; }, t);
+    const [x0, y0] = await box('Fazer hoje'), [, y1] = await box('Chegou pela notificação');
+    await p.mouse.move(x0, y0); await p.mouse.down(); await p.mouse.move(x0, y1 + 25, {steps:6}); await p.mouse.up(); await p.waitForTimeout(300);
+    const ord = await p.evaluate(() => JSON.parse(localStorage.getItem('bolso:ordemHoje')));
+    ok(ord.indexOf('h:fazer hoje') > ord.indexOf('capPergunta'), 'Organizar: arrastar pelo ⠿ muda a ordem (' + ord.join(', ') + ')'); }
+  await p.evaluate(() => { window.__T.closeSheet && window.__T.closeSheet(); location.hash = '#contas'; }); await p.waitForTimeout(500); await p.evaluate(() => { location.hash = '#inicio'; }); await p.waitForTimeout(700);
+  const ord1 = await p.evaluate(() => [...document.querySelectorAll('#main .vh2 > section')].filter(e => !e.hidden).map(e => e.id || (e.querySelector('h2') || {}).textContent));
+  ok(ord1.indexOf('proximos') >= 0 && !ord1.includes('projGraf') && ord0.includes('projGraf'), 'Organizar: a ordem e o que foi escondido continuam depois de trocar de tela (' + ord1.join(', ') + ')');
+  // resumo do mês em imagem
+  const img = await p.evaluate(() => { const cv = window.__T.resumoCanvas('2026-11'); return [cv.width, cv.height, cv.toDataURL().length]; });
+  ok(img[0] === 1080 && img[1] === 1350 && img[2] > 20000, 'Mês: resumo do mês vira imagem para mandar no WhatsApp');
+  ok(!erros.length, 'sem erro na página: ' + erros.join(' | ')); await p.close();
+}
 async function lancExtras(b) {
   const {p, erros} = await abrir(b, '2026-12-08');
   const grava = (id, d) => p.evaluate(async ([id, d]) => { const db = await window.claude.use('db'); await db.collection('lanc').doc(id).set(d); await new Promise(r => setTimeout(r, 900)); await window.__T.processarCapturas(); await new Promise(r => setTimeout(r, 600)); }, [id, d]);
@@ -1264,6 +1351,13 @@ async function capturaBanco(b) {
   ok(await p.evaluate(() => !window.__T.S.lanc.some(y => y.id === 'cap-a2') && window.__T.S.lanc.filter(y => y.valor === 33.33).length === 1), 'o que já foi lançado à mão não duplica: a notificação é juntada');
   await p.evaluate(() => { location.hash = '#hoje'; window.__T.render(); }); await p.waitForTimeout(300);
   ok(/chegou pela notificação/.test(await p.evaluate(() => (document.querySelector('#cap-hoje') || {}).textContent || '')), 'a tela Hoje avisa que chegou lançamento pela notificação para conferir');
+  // assistente: depois de gerar a chave, o app espera a primeira notificação e avisa "Funcionou!"
+  await p.evaluate(() => { window.__T.S.capEspera = Date.now(); });
+  const em1 = await p.evaluate(() => new Date().toISOString());
+  await grava('cap-a3', cap('VR Benefícios', 21.5, 'Restaurante Sabor', 'vr', {cap:{app:'VR Benefícios', titulo:'', texto:'', banco:'', final:'', em:em1}}));
+  ok(await p.evaluate(() => !window.__T.S.capEspera && /Funcionou/.test(document.body.innerText)), 'a primeira notificação que chega depois de ligar mostra "Funcionou!"');
+  r = L({app:'VR Benefícios', titulo:'Compra aprovada', texto:'Compra de R$ 31,20 no cartão VR Refeição em RESTAURANTE SABOR'});
+  ok(r.meio === 'vr' && r.valor === 31.2, 'notificação do vale refeição sai do VR, não do VA');
   ok(!erros.length, `captura: sem erro na página${erros.length ? ' → ' + erros[0] : ''}`); await p.close();
 }
 
@@ -1360,6 +1454,9 @@ async function telas(b) {
     secao('Lembretes: fatura 1 dia antes (Já paguei) e entrada do dia (Caiu)'); await lembretesApp(b);
     secao('Foto, print, PDF e comprovante viram lançamento (só grava no Lançar)'); await arquivoLanc(b);
     secao('Gastos que se repetem viram conta fixa; no ritmo de agora passa do previsto no dia X'); await repetidosRitmo(b);
+    secao('Animações do layout novo'); await animacoes(b);
+    secao('Destaques do layout novo'); await destaques(b);
+    secao('Telas novas: cartões, perguntas, organizar, imagem'); await telasNovas(b);
     secao('Mais de um controle no mesmo e-mail'); await controles(b);
     secao('Controle de cliente e aviso de mês apertado'); await controleCliente(b);
     secao('Telas'); await telas(b);

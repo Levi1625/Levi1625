@@ -51,7 +51,7 @@ export function lerNotificacao(n) {
   const carteira = /wallet|carteira/.test(sapp);   // Google/Samsung Wallet, Apple Pay: "R$ 15,00 em PADARIA" é compra
   if (!receita && !gasto && !carteira) return { ignorar: "não entendi se é gasto ou entrada" };
   const vale = VALE.test(sapp) || VALE.test(s);
-  const meio = vale ? "va" : /pix/.test(s) ? "pix" : /transfer|ted\b|doc\b/.test(s) ? "transferencia" : /boleto|pagamento (de|realizado)|pagou/.test(s) ? "boleto" : /debito/.test(s) ? "debito"
+  const meio = vale ? (/refei/.test(s + " " + sapp) && !/alimenta/.test(s) ? "vr" : "va") : /pix/.test(s) ? "pix" : /transfer|ted\b|doc\b/.test(s) ? "transferencia" : /boleto|pagamento (de|realizado)|pagou/.test(s) ? "boleto" : /debito/.test(s) ? "debito"
     : carteira || /credito|cartao|compra aprovada|compra de r\$|comprou|aprovad/.test(s) ? "credito" : "pix";
   const fm = orig.match(/final\s*(?:do cart[aã]o\s*)?(\d{4})/i);
   const banco = (BANCOS.find(([, re]) => re.test(sapp)) || BANCOS.find(([, re]) => re.test(s)) || [""])[0];

@@ -97,9 +97,12 @@ const nt = {app:'Nubank', titulo:'Compra aprovada', texto:'Compra de R$ 45,90 AP
 ok((await capPost('', nt)).s === 401 && (await capPost('ab'.repeat(24), nt)).s === 401, 'sem a chave certa, a notificação é recusada');
 r = await capPost(kCap, nt); ok(r.s === 200 && /45,90/.test(r.j.lancado || ''), `com a chave, lança: ${r.j && r.j.lancado}`);
 r = await capPost(kCap, nt); ok(r.s === 200 && r.j.repetido, 'a mesma notificação de novo não lança duas vezes');
+{ const rt = await fetch(U + '/api/captura?chave=' + kCap, {method:'POST', headers:{'content-type':'text/plain'}, body:'VR Benefícios | Compra aprovada | Compra de R$ 31,20 "aprovada" no cartão VR Refeição em RESTAURANTE SABOR'}).then(async x => ({s:x.status, j:await x.json().catch(() => null)}));
+  ok(rt.s === 200 && /31,20/.test(rt.j.lancado || '') && /Restaurante Sabor/.test(rt.j.lancado || ''), `do jeito do assistente (chave no endereço, corpo "app | título | texto", com aspas no texto): ${rt.j && (rt.j.lancado || rt.j.erro)}`);
+  const sv = ((await dono2('/api/sync?since=0')).j.docs || []).find(d => /^lanc\/cap-/.test(d.path) && d.data.valor === 31.2); ok(sv && sv.data.meio === 'vr' && sv.data.cap.app === 'VR Benefícios', 'vale refeição vira VR e guarda o app'); }
 r = await capPost(kCap, {app:'Nubank', titulo:'Sua fatura fechou', texto:'A fatura de R$ 1.200,00 vence dia 01/01.'}); ok(r.s === 200 && r.j.ignorado, 'aviso de fatura é ignorado');
 r = await dono2('/api/sync?since=0'); const capDocs = (r.j.docs || []).filter(d => /^lanc\/cap-/.test(d.path) && !d.del);
-ok(capDocs.length === 1 && capDocs[0].data.valor === 45.9 && capDocs[0].data.revisar && capDocs[0].data.cap.final === '1234', 'o lançamento chega no controle do dono, para revisar');
+{ const c45 = capDocs.find(d => d.data.valor === 45.9); ok(capDocs.length === 2 && c45 && c45.data.revisar && c45.data.cap.final === '1234', 'o lançamento chega no controle do dono, para revisar (e a fatura não vira lançamento)'); }
 r = await cl2('/api/sync?since=0'); ok(!(r.j.docs || []).some(d => /^lanc\/cap-/.test(d.path)), 'outro controle não recebe a captura');
 r = await post(dono2, '/api/casa', {acao:'captura', desligar:true}); ok(r.s === 200 && !r.j.casa.temCaptura && (await capPost(kCap, nt)).s === 401, 'desligar invalida a chave');
 r = await post(dono2, '/api/captura?teste=1', {titulo:'Pix recebido', texto:'Você recebeu um Pix de R$ 80,10 de Fulana.'}); ok(r.s === 200 && r.j.entendi.tipo === 'receita', 'o botão Testar só mostra o que entendeu');
