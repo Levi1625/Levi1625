@@ -463,7 +463,7 @@ async function telasNovas(b) {
   const barra = await p.evaluate(() => [...document.querySelectorAll('#tabbar a, #tabbar button')].map(e => e.getAttribute('aria-label') || e.innerText.trim().split('\n')[0]));
   ok(barra.join(' · ') === 'Hoje · Mês · Lançar um gasto · Ano · Ajuda', `barra de baixo: ${barra.join(' · ')}`);
   await p.evaluate(() => document.querySelector('[data-a="menu"]').click()); await p.waitForTimeout(300);
-  ok(await p.evaluate(() => [...document.querySelectorAll('.mgrid a')].some(a => a.getAttribute('href') === '#ajuda') && !!document.querySelector('#sheet a[href="#ajustes"]')), 'Ajuda e ajustes ficam no menu ☰');
+  ok(await p.evaluate(() => ![...document.querySelectorAll('.mgrid a')].some(a => a.getAttribute('href') === '#ajuda') && !!document.querySelector('#sheet a[href="#ajustes"]')), 'Ajuda fica só na barra de baixo (não repete no menu ☰); ajustes ficam no menu');
   await p.evaluate(() => { const x = document.querySelector('[data-a="closeSheet"], .sh-x'); if (x) x.click(); }); await p.waitForTimeout(200);
   // "manter este valor só neste mês": o estouro vira o projetado do mês, sem tirar das outras
   const a0 = await p.evaluate(() => { const T = window.__T; T.render(); return {total:T.podeGastar().total, lz:T.diaDiaBase().lista.find(x => x.c === 'Lazer')}; });
