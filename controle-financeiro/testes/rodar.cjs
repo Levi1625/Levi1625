@@ -398,7 +398,7 @@ async function comecarZero(b) {
   ok(/Pode gastar até[\s\S]*R\$\s*1\.900[\s\S]*Vale \(comida\)/.test(hz.top) && hz.lista.includes('Transporte 600') && hz.lista.includes('Lazer 300'), `depois de responder, o topo mostra o pode gastar e o vale, e a lista já vem por categoria (${hz.lista.join(', ')})`);
   await p.click('#tabbar ~ * [data-a="menu"], header [data-a="menu"]').catch(() => p.evaluate(() => document.querySelector('[data-a="menu"]').click())); await p.waitForTimeout(350);
   const m = await p.evaluate(() => ({grade:[...document.querySelectorAll('.mgrid a, .mgrid button')].map(e => e.innerText.trim()), mais:[...document.querySelectorAll('.menu-mais a')].map(e => e.textContent.trim())}));
-  ok(!m.grade.some(t => /Cartões|Dívidas/.test(t)) && m.grade.some(t => /Guardado/.test(t)) && m.grade.some(t => /Lançamentos/.test(t)) && m.mais.some(t => /Cartões/.test(t)) && m.mais.some(t => /Relatórios do ano/.test(t)) && !m.mais.some(t => /Análise do mês/.test(t)), `menu de quem está começando: só o que usa (com o guardado); o resto em "Mais" (${m.grade.join(', ')} | ${m.mais.length} em Mais)`);
+  ok(m.grade.some(t => /Guardado/.test(t)) && m.grade.some(t => /Lançamentos/.test(t)) && m.grade.some(t => /^Cartões de crédito$/.test(t)) && m.grade.some(t => /Relatórios do ano/.test(t)) && !m.grade.some(t => /Análise do mês/.test(t)) && !m.mais.length, `menu: todos os itens viram botões iguais, também os que eram "Mais" (${m.grade.join(', ')})`);
   await ir(p, '#contas'); ok(!(await p.evaluate(() => !!document.querySelector('[data-a="contasAba"]'))), 'sem cartão, Contas não mostra a aba Cartões');
   ok(!erros.length, `começar do zero: sem erro na página${erros.length ? ' → ' + erros[0] : ''}`); await p.close();
   // com a família (tem cartões e caixinhas), o menu mostra os dois
@@ -461,7 +461,7 @@ async function auditoria2(b) {
 async function telasNovas(b) {
   const {p, erros} = await abrir(b, '2026-11-22'); await ir(p, '#inicio');
   const barra = await p.evaluate(() => [...document.querySelectorAll('#tabbar a, #tabbar button')].map(e => e.getAttribute('aria-label') || e.innerText.trim().split('\n')[0]));
-  ok(barra.join(' · ') === 'Hoje · Lançar um gasto · Mês · Ano', `barra de baixo: ${barra.join(' · ')}`);
+  ok(barra.join(' · ') === 'Hoje · Mês · Lançar um gasto · Ano · Ajuda', `barra de baixo: ${barra.join(' · ')}`);
   await p.evaluate(() => document.querySelector('[data-a="menu"]').click()); await p.waitForTimeout(300);
   ok(await p.evaluate(() => [...document.querySelectorAll('.mgrid a')].some(a => a.getAttribute('href') === '#ajuda') && !!document.querySelector('#sheet a[href="#ajustes"]')), 'Ajuda e ajustes ficam no menu ☰');
   await p.evaluate(() => { const x = document.querySelector('[data-a="closeSheet"], .sh-x'); if (x) x.click(); }); await p.waitForTimeout(200);
@@ -1153,12 +1153,12 @@ async function destaques(b) {
   const p = await b.newPage({viewport:{width:390, height:844}}); const erros = []; p.on('pageerror', e => erros.push(e.message));
   await p.addInitScript(() => { localStorage.setItem('bolso:layoutNovo', '1'); });
   await p.clock.setFixedTime(new Date('2026-12-08T10:00:00')); await p.goto(ARQ); await p.waitForTimeout(6000);
-  const g = await p.evaluate(() => { const s = document.querySelector('#projGraf'); return s && {txt:s.innerText, pts:JSON.parse(s.querySelector('.pg-svg').dataset.pts).length}; });
-  ok(g && g.pts > 20 && /menor saldo será/.test(g.txt), 'Hoje: gráfico da projeção do dinheiro com o menor saldo (' + (g && g.pts) + ' dias)');
-  const bate = await p.evaluate(() => { const T = window.__T, lm = T.linhaMes('2027-01'), pts = JSON.parse(document.querySelector('.pg-svg').dataset.pts), u = pts.find(x => x[0] === '2027-01-15'); return u && lm.saldoD[15] != null ? Math.abs(u[1] - lm.saldoD[15]) < 1 : null; });
-  ok(bate !== false, 'o gráfico usa o mesmo saldo do calendário do dinheiro');
-  await p.click('[data-a=projN][data-n="12"]'); await p.waitForTimeout(500);
-  ok(await p.evaluate(() => JSON.parse(document.querySelector('.pg-svg').dataset.pts).length > 300), 'trocar para 12 meses mostra o ano todo');
+  const pm = await p.evaluate(() => { const T = window.__T, s = document.querySelector('#projMeses'); if (!s) return null; return [...s.querySelectorAll('.pm')].map(b => { const m = b.dataset.m, f = T.fluxo().find(x => x.m === m), fim = +b.querySelector('b').textContent.replace(/[^\d,-]/g, '').replace(',', '.'); return {m, ok:!!f && Math.abs(fim - Math.round(f.livre)) <= 1}; }); });
+  ok(pm && pm.length >= 3 && pm.every(x => x.ok), 'Hoje: como cada mês termina, o mesmo número da tela Ano (conta + caixinha)');
+  ok(await p.evaluate(() => document.querySelectorAll('#projMeses .pm.justo').length === 1 && /Mês mais justo/.test(document.querySelector('#projMeses').innerText)), 'o mês mais justo vem marcado');
+  await p.click('#projMeses .pm:nth-child(2)'); await p.waitForTimeout(600);
+  ok(await p.evaluate(() => location.hash === '#contas' && window.__T.S.calMes === '2027-01' && /Janeiro/i.test(document.querySelector('#main').innerText)), 'tocar num mês abre o Mês dele');
+  await p.evaluate(() => { window.__T.S.calMes = null; location.hash = '#inicio'; }); await p.waitForTimeout(400);
   await p.evaluate(() => { location.hash = '#contas'; }); await p.waitForTimeout(700);
   const m = await p.evaluate(() => ({d:(document.querySelector('#destaques') || {}).innerText || '', c:(document.querySelector('#comprometido') || {}).innerText || '', e:(document.querySelector('#entradasMes') || {}).innerText || ''}));
   ok(/Destaques de dezembro/.test(m.d) && /mesmo período do mês passado/.test(m.d), 'Mês: destaques (comparando com o mesmo período do mês passado)');
@@ -1199,7 +1199,7 @@ async function telasNovas(b) {
   const ord0 = await p.evaluate(() => [...document.querySelectorAll('#main .vh2 > section')].map(e => e.id || (e.querySelector('h2') || {}).textContent));
   await p.click('[data-a=organizar]'); await p.waitForTimeout(300);
   await p.evaluate(() => { const b = [...document.querySelectorAll('.org-i')].find(x => /Próximos pagamentos/.test(x.innerText)); b.querySelector('[data-d="-1"]').click(); }); await p.waitForTimeout(300);
-  await p.evaluate(() => { const b = [...document.querySelectorAll('.org-i')].find(x => /Projeção do dinheiro/.test(x.innerText)); [...b.querySelectorAll('button')].find(x => /Esconder/.test(x.textContent)).click(); }); await p.waitForTimeout(300);
+  await p.evaluate(() => { const b = [...document.querySelectorAll('.org-i')].find(x => /Como cada mês termina/.test(x.innerText)); [...b.querySelectorAll('button')].find(x => /Esconder/.test(x.textContent)).click(); }); await p.waitForTimeout(300);
   { const box = async t => p.evaluate(t => { const r = [...document.querySelectorAll('.org-i')].find(x => x.innerText.includes(t)); const b = r.querySelector('.org-h').getBoundingClientRect(); return [b.x + b.width / 2, b.y + b.height / 2]; }, t);
     const [x0, y0] = await box('Fazer hoje'), [, y1] = await box('Chegou pela notificação');
     await p.mouse.move(x0, y0); await p.mouse.down(); await p.mouse.move(x0, y1 + 25, {steps:6}); await p.mouse.up(); await p.waitForTimeout(300);
@@ -1207,7 +1207,7 @@ async function telasNovas(b) {
     ok(ord.indexOf('h:fazer hoje') > ord.indexOf('capPergunta'), 'Organizar: arrastar pelo ⠿ muda a ordem (' + ord.join(', ') + ')'); }
   await p.evaluate(() => { window.__T.closeSheet && window.__T.closeSheet(); location.hash = '#contas'; }); await p.waitForTimeout(500); await p.evaluate(() => { location.hash = '#inicio'; }); await p.waitForTimeout(700);
   const ord1 = await p.evaluate(() => [...document.querySelectorAll('#main .vh2 > section')].filter(e => !e.hidden).map(e => e.id || (e.querySelector('h2') || {}).textContent));
-  ok(ord1.indexOf('proximos') >= 0 && !ord1.includes('projGraf') && ord0.includes('projGraf'), 'Organizar: a ordem e o que foi escondido continuam depois de trocar de tela (' + ord1.join(', ') + ')');
+  ok(ord1.indexOf('proximos') >= 0 && !ord1.includes('projMeses') && ord0.includes('projMeses'), 'Organizar: a ordem e o que foi escondido continuam depois de trocar de tela (' + ord1.join(', ') + ')');
   // resumo do mês em imagem
   const img = await p.evaluate(() => { const cv = window.__T.resumoCanvas('2026-11'); return [cv.width, cv.height, cv.toDataURL().length]; });
   ok(img[0] === 1080 && img[1] === 1350 && img[2] > 20000, 'Mês: resumo do mês vira imagem para mandar no WhatsApp');
