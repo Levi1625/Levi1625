@@ -1213,6 +1213,35 @@ async function telasNovas(b) {
   ok(img[0] === 1080 && img[1] === 1350 && img[2] > 20000, 'Mês: resumo do mês vira imagem para mandar no WhatsApp');
   ok(!erros.length, 'sem erro na página: ' + erros.join(' | ')); await p.close();
 }
+async function parte3(b) {
+  const p = await b.newPage({viewport:{width:390, height:844}}); const erros = []; p.on('pageerror', e => erros.push(e.message));
+  await p.addInitScript(() => { localStorage.setItem('bolso:layoutNovo', '1'); });
+  await p.clock.setFixedTime(new Date('2026-12-08T10:00:00')); await p.goto(ARQ); await p.waitForTimeout(6000);
+  const h = await p.evaluate(() => ({dentro:!!document.querySelector('.hz .saldos'), fora:!!document.querySelector('#seusSaldos .saldos'), posso:!!document.querySelector('.hz [data-a=posso]'), pode:!!document.querySelector('.hz [data-cnt=pode]')}));
+  ok(!h.dentro && h.fora && h.posso && h.pode, 'Hoje: o cartão grande fica só com o pode gastar, o vale e o Posso comprar; os saldos vão para "Seus saldos"');
+  const pp = await p.evaluate(() => [...document.querySelectorAll('#proximos .pp')].map(x => ({t:x.innerText, cc:!!x.querySelector('.cc-ic'), emo:!!x.querySelector('.cic.emo')})));
+  ok(pp.length >= 3 && pp.every(x => x.emo) && pp.every(x => /A pagar|Entra|Atrasada/.test(x.t)), 'Próximos pagamentos com data, ícone, valor e "A pagar"/"Entra"');
+  ok(await p.evaluate(() => /cic emo/.test(window.__T.catIco('Mercado', 'despesa'))), 'layout novo: ícones das categorias com figura');
+  // desafios
+  const sug = await p.evaluate(() => [...document.querySelectorAll('#desafios .des.sug .t1')].map(x => x.textContent));
+  ok(sug.some(x => /sem compras/.test(x)), 'Desafios: o app propõe (' + sug.join(' · ') + ')');
+  await p.evaluate(() => { const i = [...document.querySelectorAll('#desafios .des.sug')].findIndex(x => /sem compras/.test(x.innerText)); document.querySelectorAll('#desafios .des.sug [data-a=desAceitar]')[i].click(); }); await p.waitForTimeout(800);
+  ok(/0 de 5 dias/.test(await p.evaluate(() => document.querySelector('#desafios').innerText)), 'aceitou: o desafio aparece com o andamento (0 de 5 dias) e a frase de incentivo');
+  await p.evaluate(async () => { await window.__T.criarLanc({tipo:'despesa', valor:80, desc:'Loja Teste Desafio', cat:'Compras', data:'2026-12-08', meio:'pix', nparc:1}); }); await p.waitForTimeout(800);
+  ok(/não deu/.test(await p.evaluate(() => document.querySelector('#desafios').innerText)), 'gastou com compras no dia: o desafio mostra "não deu"');
+  await p.click('#desafios [data-a=desCriar]'); await p.waitForTimeout(300);
+  await p.evaluate(() => { const f = document.querySelector('form[data-f=desNovo]'); f.tipo.value = 'cat'; f.cat.value = 'Lazer'; f.lim.value = '5000'; f.fim.value = '2026-12-31'; f.requestSubmit(); }); await p.waitForTimeout(900);
+  const meu = await p.evaluate(() => { const d = [...document.querySelectorAll('#desafios .des')].find(x => /Lazer até/.test(x.innerText)); return d ? d.innerText : ''; });
+  const gl = await p.evaluate(() => window.__T.S.lanc.filter(l => l.tipo === 'despesa' && l.cat === 'Lazer' && !l.objId && l.cat !== 'Repasse' && l.data >= '2026-12-08' && l.data <= '2026-12-31').reduce((a, l) => a + +l.valor, 0));
+  ok(/seu/.test(meu) && meu.includes('de R$') && meu.replace(/\s/g, ' ').includes(new Intl.NumberFormat('pt-BR', {style:'currency', currency:'BRL'}).format(gl).replace(/\s/g, ' ')), 'Criar meu desafio: "Lazer até R$ 5.000", marcado como seu, contando o que já foi gasto: ' + meu.split('\n').join(' | '));
+  // ficha do cartão
+  await p.evaluate(() => { location.hash = '#cartoes'; }); await p.waitForTimeout(900);
+  const cd = await p.evaluate(() => { const T = window.__T, d = document.querySelector('#cartaoDet'), nome = d && d.querySelector('h2').textContent, c = T.S.cartoes.find(x => x.nome === nome), mm = T.proxFatura(c);
+    return d && {txt:d.innerText, nome, fat:Math.round(T.faturaPrev(c, mm).total * 100) / 100, frente:document.querySelector('.cstack .ccard b').textContent}; });
+  ok(cd && cd.nome === cd.frente && /Fatura de/.test(cd.txt) && cd.txt.replace(/\s/g, ' ').includes(new Intl.NumberFormat('pt-BR', {style:'currency', currency:'BRL'}).format(cd.fat).replace(/\s/g, ' ')), 'Cartões: a ficha do cartão da frente mostra a mesma fatura do app');
+  ok(/Últimas compras/.test(cd.txt), 'a ficha mostra as últimas compras do cartão');
+  ok(!erros.length, 'sem erro na página: ' + erros.join(' | ')); await p.close();
+}
 async function lancExtras(b) {
   const {p, erros} = await abrir(b, '2026-12-08');
   const grava = (id, d) => p.evaluate(async ([id, d]) => { const db = await window.claude.use('db'); await db.collection('lanc').doc(id).set(d); await new Promise(r => setTimeout(r, 900)); await window.__T.processarCapturas(); await new Promise(r => setTimeout(r, 600)); }, [id, d]);
@@ -1457,6 +1486,7 @@ async function telas(b) {
     secao('Animações do layout novo'); await animacoes(b);
     secao('Destaques do layout novo'); await destaques(b);
     secao('Telas novas: cartões, perguntas, organizar, imagem'); await telasNovas(b);
+    secao('Layout novo: topo, próximos pagamentos, desafios, ficha do cartão'); await parte3(b);
     secao('Mais de um controle no mesmo e-mail'); await controles(b);
     secao('Controle de cliente e aviso de mês apertado'); await controleCliente(b);
     secao('Telas'); await telas(b);
