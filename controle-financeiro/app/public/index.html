@@ -6,7 +6,7 @@
 <link rel="icon" href="icon-192.png"><link rel="apple-touch-icon" href="icon-180.png">
 <meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Bolso em Dia"><meta name="apple-mobile-web-app-status-bar-style" content="default">
-<script>window.__versao = '10/12 09:17';</script>
+<script>window.__versao = '10/12 16:03';</script>
 <style>*,*::before,*::after{box-sizing:border-box}html,body{margin:0;padding:0}</style>
 <script src="shim.js"></script>
 </head><body>
@@ -814,10 +814,16 @@ function lembretesHoje() {
     if (v > 0.5 && !faturaPaga(c, m) && vd <= am && vd >= diaMais(H, -5)) out.push({k:'fatura', c, m, v, d:vd, txt:`Fatura ${c.nome} ${vd === am ? 'vence amanhã' : vd === H ? 'vence hoje' : 'venceu ' + dCurto(vd)}`}); }));
   fixosAtivos(M).forEach(f => { if (f.tipo !== 'receita' || f.repasse || pagoFixo(f, M)) return; const d = dataFixo(f, M);
     if (d <= H && d >= diaMais(H, -5)) out.push({k:'entrada', f, m:M, v:valorFixo(f, M), d, txt:`${f.desc} ${d === H ? 'cai hoje' : 'era para cair ' + dCurto(d)}. Caiu?`}); });
+  // conta fixa (débito automático, boleto ou no cartão) cujo dia já chegou e ninguém confirmou: pergunta se saiu, com o dia e o valor de verdade
+  [addM(M, -1), M].forEach(mm => fixosAtivos(mm).forEach(f => { if (f.tipo === 'receita' || f.repasse || pagoFixo(f, mm)) return; const d = dataFixo(f, mm), c = f.cartaoId && cartao(f.cartaoId);
+    if (d > H || (mm < M && d < diaMais(H, -5))) return; if (c && faturaPaga(c, mesFatura(d, c))) return;
+    out.push({k:'saida', f, m:mm, v:valorFixo(f, mm), d, txt:`${f.desc}${c ? ` (no ${c.nome})` : ''} ${d === H ? 'sai hoje' : 'era para sair ' + dCurto(d)}. Já saiu?`}); }));
   return out.sort((a, b) => a.d < b.d ? -1 : 1);
 }
 function lembretesHTML() { if (soVer()) return ''; const L = lembretesHoje(); if (!L.length) return '';
-  return `<section class="sec2" id="lembHoje"><b><span class="sino" aria-hidden="true">🔔</span> Lembretes</b>${L.map(x => `<div class="row" style="gap:8px;margin-top:6px;align-items:center;flex-wrap:nowrap"><span class="small" style="flex:1;min-width:0">${esc(x.txt)} · <b class="num">${brl(x.v)}</b></span>${x.k === 'fatura' ? `<button class="btn sm pri" data-a="pagarFatura" data-id="${x.c.id}" data-m="${x.m}">Já paguei</button>` : `<button class="btn sm pri" data-a="pagar" data-kind="fixo" data-id="${x.f.id}" data-m="${x.m}">Caiu</button>`}</div>`).join('')}</section>`; }
+  const lin = x => `<div class="row" style="gap:8px;margin-top:6px;align-items:center;flex-wrap:nowrap"><span class="small" style="flex:1;min-width:0">${esc(x.txt)} · <b class="num">${brl(x.v)}</b></span>${x.k === 'fatura' ? `<button class="btn sm pri" data-a="pagarFatura" data-id="${x.c.id}" data-m="${x.m}">Já paguei</button>` : `<button class="btn sm pri" data-a="pagar" data-kind="fixo" data-id="${x.f.id}" data-m="${x.m}">${x.k === 'saida' ? 'Responder' : 'Caiu'}</button>`}</div>`;
+  const N = 5, mais = L.length - N;
+  return `<section class="sec2" id="lembHoje"><b><span class="sino" aria-hidden="true">🔔</span> Lembretes</b>${L.slice(0, N).map(lin).join('')}${mais > 0 ? `<details style="margin-top:6px"><summary class="small lk">Ver mais ${mais}</summary>${L.slice(N).map(lin).join('')}</details>` : ''}</section>`; }
 function pendentesMes(m) {
   const out = [];
   fixosAtivos(m).forEach(f => { if (!pagoFixo(f, m)) out.push({kind:'fixo', ref:f, tipo:f.tipo || 'despesa', valor:valorFixo(f, m), desc:f.desc, dia:diaFixo(f, m), cat:f.cat}); });
@@ -5277,8 +5283,11 @@ A.pagar = el => {
     <p class="muted">${esc(ref.desc)} · ${ymLong(m)}</p>
     <label class="fld big"><span>Valor ${base.tipo === 'receita' ? 'recebido' : 'pago'}</span><input id="p-valor" name="valor" inputmode="decimal" value="${fv(base.valor)}" autofocus></label>
     <label class="fld"><span>Data</span><input id="p-data" name="data" type="date" value="${base.data}"></label>
-    <p class="hint">Conta de luz veio diferente? Ajuste o valor. O cadastro da conta fixa não muda.</p>
-    <div class="form-actions"><button class="btn pri" type="submit">Confirmar</button></div></form>`);
+    <p class="hint">${base.tipo === 'receita' ? 'Caiu outro valor ou em outro dia? Ajuste aqui.' : 'Saiu outro valor ou em outro dia? Ajuste aqui.'} O cadastro da conta fixa não muda.</p>
+    <div class="form-actions"><button class="btn pri" type="submit">${base.tipo === 'receita' ? 'Caiu' : 'Saiu'} assim</button></div>
+    ${kind === 'fixo' && !soVer() ? `<div class="fx-nao" style="display:flex;flex-direction:column;gap:6px;margin-top:12px;border-top:1px solid var(--line);padding-top:12px">
+      <button class="btn" type="button" data-a="fixoPular" data-id="${ref.id}" data-m="${m}">${base.tipo === 'receita' ? 'Não caiu' : 'Não saiu'} só em ${ymLabel(m)}</button>
+      <button class="btn" type="button" data-a="fixoEncerrar" data-id="${ref.id}" data-m="${m}">${base.tipo === 'receita' ? 'Não recebo mais' : 'Não tenho mais esta conta'}</button></div>` : ''}</form>`);
 };
 F.pagar = async f => {
   const d = Object.fromEntries(new FormData(f)); const m = d.m || S.mes;

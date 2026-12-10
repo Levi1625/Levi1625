@@ -1063,7 +1063,7 @@ async function lembretesApp(b) {
   ok(await p.evaluate(() => { const s = document.querySelector('#lembHoje'); return !!s && !!s.querySelector('[data-a=pagarFatura][data-id=lemb]') && !!s.querySelector('[data-a=pagar][data-id=lembS]'); }), 'cada lembrete tem o botão: Já paguei e Caiu');
   await p.click('#lembHoje [data-a=pagarFatura]'); await p.waitForTimeout(300); await p.click('form[data-f=pagarFatura] [type=submit]'); await p.waitForTimeout(800);
   ok(await p.evaluate(() => { const T = window.__T, c = T.S.cartoes.find(x => x.id === 'lemb'); return T.faturaPaga(c, '2026-12') && !T.lembretesHoje().some(x => x.k === 'fatura' && x.c.id === 'lemb'); }), 'Já paguei marca a fatura paga e o lembrete some');
-  await p.click('#lembHoje [data-a=pagar]'); await p.waitForTimeout(300); await p.click('form[data-f=pagar] [type=submit]'); await p.waitForTimeout(800);
+  await p.click('#lembHoje [data-a=pagar][data-id=lembS]'); await p.waitForTimeout(300); await p.click('form[data-f=pagar] [type=submit]'); await p.waitForTimeout(800);
   ok(await p.evaluate(() => window.__T.S.lanc.some(l => l.fixoId === 'lembS' && l.valor === 500) && !window.__T.lembretesHoje().some(x => x.k === 'entrada')), 'Caiu lança a entrada e o lembrete some');
   // respostas aos lembretes escritas (WhatsApp): o leitor entende sem valor escrito
   const {lerAcao} = await import(require('url').pathToFileURL(require('path').join(__dirname, '..', 'app', 'lib', 'frase.js')).href);
@@ -1240,6 +1240,31 @@ async function parte3(b) {
     return d && {txt:d.innerText, nome, fat:Math.round(T.faturaPrev(c, mm).total * 100) / 100, frente:document.querySelector('.cstack .ccard b').textContent}; });
   ok(cd && cd.nome === cd.frente && /Fatura de/.test(cd.txt) && cd.txt.replace(/\s/g, ' ').includes(new Intl.NumberFormat('pt-BR', {style:'currency', currency:'BRL'}).format(cd.fat).replace(/\s/g, ' ')), 'Cartões: a ficha do cartão da frente mostra a mesma fatura do app');
   ok(/Últimas compras/.test(cd.txt), 'a ficha mostra as últimas compras do cartão');
+  ok(!erros.length, 'sem erro na página: ' + erros.join(' | ')); await p.close();
+}
+async function fixoPergunta(b) {
+  const {p, erros} = await abrir(b, '2026-11-22'); await ir(p, '#inicio');
+  const L = await p.evaluate(() => window.__T.lembretesHoje().filter(x => x.k === 'saida').map(x => ({id:x.f.id, m:x.m, d:x.d, v:x.v, txt:x.txt, cartao:!!x.f.cartaoId})));
+  ok(L.length >= 3 && L.every(x => x.d <= '2026-11-22'), `contas fixas que já deviam ter saído viram pergunta na Hoje (${L.length}: ${L.slice(0, 3).map(x => x.txt).join(' | ')})`);
+  ok(await p.evaluate(() => /Já saiu\?/.test(document.querySelector('#lembHoje').innerText)), 'a Hoje mostra "Já saiu?" com o botão Responder');
+  // 1) saiu em outro dia e com outro valor
+  const a = L[0];
+  await p.evaluate(x => { const b = document.createElement('button'); b.dataset.a = 'pagar'; b.dataset.kind = 'fixo'; b.dataset.id = x.id; b.dataset.m = x.m; document.body.appendChild(b); b.click(); b.remove(); }, a); await p.waitForTimeout(300);
+  const fic = await p.evaluate(() => document.querySelector('#sheet').innerText);
+  ok(/Saiu assim/.test(fic) && /Não saiu só em/.test(fic) && /Não tenho mais esta conta/.test(fic), 'a pergunta deixa informar o valor e o dia, dizer que não saiu só neste mês ou que a conta acabou');
+  await p.evaluate(() => { const f = document.querySelector('form[data-f=pagar]'); f.valor.value = '77,70'; f.data.value = '2026-11-03'; f.requestSubmit(); }); await p.waitForTimeout(900);
+  const l = await p.evaluate(x => { const T = window.__T, f = T.S.fixos.find(y => y.id === x.id), q = T.pagoFixo(f, x.m); return q && {v:+q.valor, d:q.data, ainda:T.lembretesHoje().some(y => y.f && y.f.id === x.id)}; }, a);
+  ok(l && Math.abs(l.v - 77.7) < .01 && l.d === '2026-11-03' && !l.ainda, `"Saiu assim": grava com o dia e o valor informados e a pergunta some (${JSON.stringify(l)})`);
+  // 2) não saiu só neste mês
+  const c = L[1];
+  await p.evaluate(x => { const b = document.createElement('button'); b.dataset.a = 'fixoPular'; b.dataset.id = x.id; b.dataset.m = x.m; document.body.appendChild(b); b.click(); b.remove(); }, c); await p.waitForTimeout(900);
+  const r2 = await p.evaluate(x => { const T = window.__T; return {mes:T.fixosAtivos(x.m).some(f => f.id === x.id), prox:T.fixosAtivos('2026-12').some(f => f.id === x.id), ainda:T.lembretesHoje().some(y => y.f && y.f.id === x.id)}; }, c);
+  ok(!r2.mes && r2.prox && !r2.ainda, `"Não saiu só neste mês": sai só deste mês e continua nos próximos (${JSON.stringify(r2)})`);
+  // 3) não tenho mais esta conta
+  const e = L[2];
+  await p.evaluate(x => { const b = document.createElement('button'); b.dataset.a = 'fixoEncerrar'; b.dataset.id = x.id; b.dataset.m = x.m; document.body.appendChild(b); b.click(); window.__conf = b.textContent; b.click(); b.remove(); }, e); await p.waitForTimeout(900);
+  const r3 = await p.evaluate(x => { const T = window.__T; return {mes:T.fixosAtivos(x.m).some(f => f.id === x.id), prox:T.fixosAtivos('2027-01').some(f => f.id === x.id), ainda:T.lembretesHoje().some(y => y.f && y.f.id === x.id)}; }, e);
+  ok(!r3.mes && !r3.prox && !r3.ainda && /Confirmar: some de nov/.test(await p.evaluate(() => window.__conf)), `"Não tenho mais esta conta": pede confirmação e some deste mês em diante (${JSON.stringify(r3)})`);
   ok(!erros.length, 'sem erro na página: ' + erros.join(' | ')); await p.close();
 }
 async function lancExtras(b) {
@@ -1487,6 +1512,7 @@ async function telas(b) {
     secao('Destaques do layout novo'); await destaques(b);
     secao('Telas novas: cartões, perguntas, organizar, imagem'); await telasNovas(b);
     secao('Layout novo: topo, próximos pagamentos, desafios, ficha do cartão'); await parte3(b);
+    secao('Contas fixas perguntam se já saíram'); await fixoPergunta(b);
     secao('Mais de um controle no mesmo e-mail'); await controles(b);
     secao('Controle de cliente e aviso de mês apertado'); await controleCliente(b);
     secao('Telas'); await telas(b);
