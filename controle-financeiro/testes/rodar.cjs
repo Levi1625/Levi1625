@@ -1267,6 +1267,31 @@ async function fixoPergunta(b) {
   ok(!r3.mes && !r3.prox && !r3.ainda && /Confirmar: some de nov/.test(await p.evaluate(() => window.__conf)), `"Não tenho mais esta conta": pede confirmação e some deste mês em diante (${JSON.stringify(r3)})`);
   ok(!erros.length, 'sem erro na página: ' + erros.join(' | ')); await p.close();
 }
+async function extratoSemana(b) {
+  const {p, erros} = await abrir(b, '2026-11-22'); await ir(p, '#inicio');
+  ok(await p.evaluate(() => /Extrato da semana/.test((document.querySelector('#extSemana') || {}).innerText || '')), 'Hoje pede o extrato da semana (o Pix não avisa sozinho)');
+  await p.click('#extSemana [data-a=extratoAdiar]'); await p.waitForTimeout(400);
+  ok(!(await p.$('#extSemana')), '"Agora não" esconde o pedido');
+  await p.evaluate(() => localStorage.removeItem('bolso:extratoAdiar')); await ir(p, '#contas'); await ir(p, '#inicio');
+  await p.click('#extSemana [data-a=importarExtrato]'); await p.waitForTimeout(300);
+  ok(await p.evaluate(() => document.querySelector('#imp-orig').value === 'conta' && /pdf/.test(document.querySelector('#imp-file').accept)), 'Mandar extrato abre já na conta e aceita PDF');
+  const ja = await p.evaluate(() => window.__T.S.lanc.find(l => l.tipo === 'despesa' && !l.cartaoId && l.meio === 'pix' && l.data >= '2026-11-15' && l.data <= '2026-11-22' && !l.fixoId));
+  // parecido: lançado à mão com outro valor (o banco cobrou 2% a mais) e 5 dias de diferença
+  await p.evaluate(async () => { await window.__T.criarLanc({tipo:'despesa', valor:100, desc:'Farmacia Parecida', cat:'Farmácia', data:'2026-11-12', meio:'pix', nparc:1}); }); await p.waitForTimeout(500);
+  const csv = `Data;Descrição;Valor\n20/11/2026;Pix enviado Padaria Teste Extrato;-23,50\n${ja.data.split('-').reverse().join('/')};Pix enviado ${ja.desc};-${String(ja.valor).replace('.', ',')}\n21/11/2026;Pagamento de fatura;-500,00\n17/11/2026;Pix enviado Drogaria X;-102,00`;
+  await p.evaluate(t => { const f = document.querySelector('form[data-f=impLer]'); f.txt.value = t; f.requestSubmit(); }, csv); await p.waitForTimeout(900);
+  const conf = await p.evaluate(() => document.querySelector('#sheet').innerText);
+  ok(/novo/.test(conf) && /já lançado/.test(conf) && /ignorado: pagamento de fatura/.test(conf) && /Nada é lançado sem você/.test(conf), 'o extrato mostra o novo, o que já estava lançado e ignora o pagamento da fatura; nada é lançado sem você');
+  const sel = await p.evaluate(() => window.__T.S.imp.itens.map(x => `${x.desc}:${x.sel ? 'marcado' : 'desmarcado'}${x.parece ? ':parece ' + x.parece.desc : ''}`));
+  ok(sel.some(t => /Drogaria X:desmarcado:parece /.test(t)) && sel.some(t => /Padaria Teste Extrato:marcado/.test(t)) && /parece com [\s\S]*é o mesmo\?/.test(conf), `o que parece com algo lançado à mão (valor perto, até 7 dias) vem desmarcado e pergunta se é o mesmo (${sel.join(' · ')})`);
+  ok(/Lançar os 1 marcado/.test(await p.evaluate(() => document.querySelector('#imp-go').textContent)), 'o botão lança só o que está marcado');
+  await p.click('[data-a=impGravar]'); await p.waitForTimeout(900);
+  const r = await p.evaluate(() => { const T = window.__T; return {novo:T.S.lanc.filter(l => /Padaria Teste Extrato/.test(l.desc)).length, ult:T.S.cfg.extratoUlt, card:!!document.querySelector('#extSemana')}; });
+  ok(r.novo === 1 && r.ult === '2026-11-21' && !(await p.evaluate(() => window.__T.S.lanc.some(l => /Drogaria X/.test(l.desc)))), `grava só o que faltava e lembra até que dia veio o extrato (${JSON.stringify(r)})`);
+  await ir(p, '#contas'); await ir(p, '#inicio');
+  ok(!(await p.$('#extSemana')), 'com o extrato da semana mandado, o pedido some até a semana seguinte');
+  ok(!erros.length, 'sem erro na página: ' + erros.join(' | ')); await p.close();
+}
 async function lancExtras(b) {
   const {p, erros} = await abrir(b, '2026-12-08');
   const grava = (id, d) => p.evaluate(async ([id, d]) => { const db = await window.claude.use('db'); await db.collection('lanc').doc(id).set(d); await new Promise(r => setTimeout(r, 900)); await window.__T.processarCapturas(); await new Promise(r => setTimeout(r, 600)); }, [id, d]);
@@ -1513,6 +1538,7 @@ async function telas(b) {
     secao('Telas novas: cartões, perguntas, organizar, imagem'); await telasNovas(b);
     secao('Layout novo: topo, próximos pagamentos, desafios, ficha do cartão'); await parte3(b);
     secao('Contas fixas perguntam se já saíram'); await fixoPergunta(b);
+    secao('Extrato da semana (Pix não avisa)'); await extratoSemana(b);
     secao('Mais de um controle no mesmo e-mail'); await controles(b);
     secao('Controle de cliente e aviso de mês apertado'); await controleCliente(b);
     secao('Telas'); await telas(b);

@@ -6,7 +6,7 @@
 <link rel="icon" href="icon-192.png"><link rel="apple-touch-icon" href="icon-180.png">
 <meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Bolso em Dia"><meta name="apple-mobile-web-app-status-bar-style" content="default">
-<script>window.__versao = '10/12 16:03';</script>
+<script>window.__versao = '11/12 20:57';</script>
 <style>*,*::before,*::after{box-sizing:border-box}html,body{margin:0;padding:0}</style>
 <script src="shim.js"></script>
 </head><body>
@@ -820,6 +820,16 @@ function lembretesHoje() {
     out.push({k:'saida', f, m:mm, v:valorFixo(f, mm), d, txt:`${f.desc}${c ? ` (no ${c.nome})` : ''} ${d === H ? 'sai hoje' : 'era para sair ' + dCurto(d)}. Já saiu?`}); }));
   return out.sort((a, b) => a.d < b.d ? -1 : 1);
 }
+// Extrato da semana: o Pix que a pessoa faz não gera notificação, então uma vez por semana o app pede o extrato da conta
+// (PDF, print, CSV ou OFX) e lança só o que ainda não está no app. "Agora não" esconde por 3 dias, só neste aparelho.
+function extratoSemana() { if (soVer() || !S.cfg.saldo || !S.lanc.length) return null;
+  const ult = S.cfg.extratoUlt || '', H = hoje(), dias = ult ? ddiff(ult, H) : null, adiar = lsGet('bolso:extratoAdiar') || '';
+  if (dias != null && dias < 7) return null; if (adiar && ddiff(adiar, H) < 3) return null;
+  return {ult, dias, desde:ult || diaMais(H, -7)}; }
+function extratoSemanaHTML() { const e = extratoSemana(); if (!e) return '';
+  return `<section class="sec2" id="extSemana"><b>🧾 Extrato da semana</b><p class="small" style="margin:4px 0 0">Pix e débito que você faz não avisam sozinhos. Mande o extrato da conta ${e.ult ? `desde ${dCurto(e.ult)}` : 'dos últimos 7 dias'} (PDF, print, CSV ou OFX): eu lanço só o que ainda falta e marco as contas fixas pagas.</p>
+    <div class="row" style="gap:8px;margin-top:8px"><button class="btn sm pri" data-a="importarExtrato" data-orig="conta">Mandar extrato</button><button class="btn sm" data-a="extratoAdiar">Agora não</button></div></section>`; }
+A.extratoAdiar = () => { lsSet('bolso:extratoAdiar', hoje()); render(); };
 function lembretesHTML() { if (soVer()) return ''; const L = lembretesHoje(); if (!L.length) return '';
   const lin = x => `<div class="row" style="gap:8px;margin-top:6px;align-items:center;flex-wrap:nowrap"><span class="small" style="flex:1;min-width:0">${esc(x.txt)} · <b class="num">${brl(x.v)}</b></span>${x.k === 'fatura' ? `<button class="btn sm pri" data-a="pagarFatura" data-id="${x.c.id}" data-m="${x.m}">Já paguei</button>` : `<button class="btn sm pri" data-a="pagar" data-kind="fixo" data-id="${x.f.id}" data-m="${x.m}">${x.k === 'saida' ? 'Responder' : 'Caiu'}</button>`}</div>`;
   const N = 5, mais = L.length - N;
@@ -1764,6 +1774,7 @@ function vHoje() {
   S._avisos = av;
   if (sh != null) h += capConviteHTML();
   if (sh != null) h += lembretesHTML();
+  if (sh != null) h += extratoSemanaHTML();
   { const pt = sh != null && temContas() ? planTransf() : null; if (pt && pt.moves.length) h += `<section class="sec2" id="transfHoje" style="background:var(--warn-soft)"><b>Passar dinheiro entre as suas contas</b>${pt.moves.slice(0, 2).map(mv => `<p class="small" style="margin:4px 0 0">${transfTxt(mv)}.</p>`).join('')}<a class="lnk small" href="#carteiras">Ver as contas ›</a></section>`; }
   if (av.length) h += `<section class="sec2" id="aviso1">${avisoBtn(av[0], 0)}${av.length > 1 ? `<button class="lnk small" data-a="avisosTodos" style="display:block;margin-top:8px">Ver mais ${av.length - 1} aviso${av.length > 2 ? 's' : ''}</button>` : ''}</section>`;
   // o que ainda falta gastar em cada item até o fim do mês: dia a dia pelo projetado (média ou o que vocês mudaram), igual ao "pode gastar"; comida pelo limite do vale.
@@ -4059,15 +4070,16 @@ window.addEventListener('hashchange', route);
 
 /* ---------- importar extrato ---------- */
 const lugarMeio = k => !k ? 'Pix' : k.startsWith('cc:') ? 'Crédito ' + (cartao(k.slice(3))?.nome || 'cartão') : (MEIOS[k] || 'Pix');
-A.importarExtrato = () => {
+A.importarExtrato = el => {
+  const pre = el && el.dataset && el.dataset.orig;
   const opts = `<option value="conta">Conta (Pix, débito, boleto)</option>${S.cartoes.map(c => `<option value="cc:${c.id}">Fatura do cartão ${esc(c.nome)}</option>`).join('')}<option value="va">Vale alimentação</option><option value="vr">Vale refeição</option><option value="holerite">Contracheque (salário)</option>`;
   openSheet('Importar extrato do banco', `<form class="form" data-f="impLer" autocomplete="off">
-    <p class="muted small">No app do banco, exporte o extrato ou a fatura (CSV ou OFX) ou tire um print. Eu leio, coloco a categoria, pulo o que já está lançado e marco as contas fixas como pagas. Você confere antes de gravar.</p>
+    <p class="muted small">No app do banco, exporte o extrato ou a fatura (PDF, CSV ou OFX) ou tire um print. Eu leio, coloco a categoria, pulo o que já está lançado e marco as contas fixas como pagas. Você confere antes de gravar.</p>
     <div class="f2"><label class="fld"><span>De onde é o extrato</span><select id="imp-orig" name="orig">${opts}</select></label>
     <label class="fld" id="imp-fat-w" hidden><span>Fatura de</span><input id="imp-fat" name="fat" type="month" value="${ymNow()}"></label></div>
-    <label class="fld"><span>Arquivo (CSV, OFX ou prints: pode escolher vários de uma vez)</span><input id="imp-file" name="file" type="file" multiple accept=".csv,.ofx,.txt,text/csv,image/*"></label>
+    <label class="fld"><span>Arquivo (PDF, CSV, OFX ou prints: pode escolher vários de uma vez)</span><input id="imp-file" name="file" type="file" multiple accept=".csv,.ofx,.txt,.pdf,text/csv,application/pdf,image/*"></label>
     <label class="fld"><span>Ou cole aqui o texto do extrato</span><textarea id="imp-txt" name="txt" rows="4" placeholder="Copie e cole as linhas do extrato"></textarea></label>
-    <div class="form-actions"><button class="btn pri" type="submit">Ler extrato</button></div></form>`, sh => { const s = $('#imp-orig', sh); const u = () => { $('#imp-fat-w', sh).hidden = !s.value.startsWith('cc:'); }; s.addEventListener('change', u); u(); });
+    <div class="form-actions"><button class="btn pri" type="submit">Ler extrato</button></div></form>`, sh => { const s = $('#imp-orig', sh); if (pre) s.value = pre; const u = () => { $('#imp-fat-w', sh).hidden = !s.value.startsWith('cc:'); }; s.addEventListener('change', u); u(); });
 };
 function parseDataBR(s) { s = String(s || '').trim(); let m; if ((m = s.match(/^(\d{4})-(\d{2})-(\d{2})/))) return `${m[1]}-${m[2]}-${m[3]}`; if ((m = s.match(/^(\d{1,2})\/(\d{1,2})\/(\d{2,4})/))) return `${m[3].length === 2 ? '20' + m[3] : m[3]}-${pad(m[2])}-${pad(m[1])}`; return null; }
 function parseOFX(t) { const out = []; t.split(/<STMTTRN>/i).slice(1).forEach(b => { const g = k => { const m = b.match(new RegExp('<' + k + '>([^<\\r\\n]*)', 'i')); return m ? m[1].trim() : ''; }; const d = g('DTPOSTED'), v = parseFloat(g('TRNAMT').replace(',', '.')), desc = g('MEMO') || g('NAME'); if (d.length >= 8 && !isNaN(v)) out.push({data:`${d.slice(0, 4)}-${d.slice(4, 6)}-${d.slice(6, 8)}`, valor:v, desc}); }); return out; }
@@ -4117,7 +4129,15 @@ function montarImport(raw, orig, fat) {
         else { const rpx = repassesAtivos(m).find(f => Math.abs(valorFixo(f, m) - valor) <= .5); if (rpx) { it.cat = 'Repasse'; if (tipo === 'despesa' && !pagoFixo(rpx, m) && !usados.has('f' + rpx.id)) { usados.add('f' + rpx.id); it.fixo = rpx; } } }
       }
     }
-    it.sel = !ign && !it.dup;
+    // parece com algo que a pessoa já lançou à mão (valor perto ou mesmo nome, até 7 dias): não marca, pergunta
+    if (!ign && !it.dup && !it.fixo) {
+      const ws = nd.split(/[^a-z0-9]+/).filter(w => w.length > 3 && !/^(pix|enviado|enviada|recebido|recebida|transferencia|compra|debito|pagamento|cartao)$/.test(w));
+      const pc = S.lanc.filter(l => !usados.has(l.id) && l.tipo === tipo && (cc ? l.cartaoId === cc.id : !l.cartaoId) && Math.abs(ddiff(l.data || '', x.data)) <= 7)
+        .map(l => { const dv = Math.abs(+l.valor - valor), perto = dv <= Math.max(5, valor * .15), nome = ws.some(w => norm(l.desc || '').includes(w)) && dv <= valor * .5; return (perto || nome) ? {l, n:dv + Math.abs(ddiff(l.data || '', x.data))} : null; })
+        .filter(Boolean).sort((a, b) => a.n - b.n)[0];
+      if (pc) it.parece = pc.l;
+    }
+    it.sel = !ign && !it.dup && !it.parece;
     return it;
   });
 }
@@ -4133,6 +4153,10 @@ F.impLer = async f => {
       else if (file) texto = await file.text();
       const h = await S.sample.json(`Leia este contracheque (holerite) brasileiro. Responda só com JSON: {"mes":"AAAA-MM","liquido":0,"bruto":0,"proventos":[{"desc":"","valor":0}],"descontos":[{"desc":"","valor":0,"parcela":"3/24 ou vazio"}]}. Valores em reais como número.${texto ? '\n\nCONTRACHEQUE:\n' + texto.slice(0, 20000) : ''}`, images ? {images} : {modelTier:'default'});
       raw = h && h.liquido ? Object.assign([1], {holerite:h}) : [];
+    } else if (file && (file.type === 'application/pdf' || /\.pdf$/i.test(file.name || ''))) {
+      if (!S.sample) { toast('Ler PDF precisa da IA (Ajustes › IA). Use o arquivo CSV ou OFX.'); b.disabled = false; b.textContent = 'Ler extrato'; return; }
+      if (file.size > 4.5e6) { toast('PDF grande demais (até 4,5 MB). Mande só as páginas da semana ou um print.'); b.disabled = false; b.textContent = 'Ler extrato'; return; }
+      raw = await lerComIA('', [new File([file], file.name || 'extrato.pdf', {type:'application/pdf'})], orig);
     } else if (file && file.type.startsWith('image/')) {
       const lim = S.sample ? await S.sample.limits().catch(() => null) : null;
       if (!lim?.images) { toast('Ler print não está disponível aqui. Use o arquivo CSV ou OFX.'); b.disabled = false; b.textContent = 'Ler extrato'; return; }
@@ -4151,7 +4175,8 @@ F.impLer = async f => {
   b.disabled = false; b.textContent = 'Ler extrato';
   if (!raw.length) return toast('Não encontrei lançamentos. Tente o arquivo CSV ou OFX do banco.');
   if (raw.holerite) return mostrarHolerite(raw.holerite);
-  S.imp = {orig, fat, ia:!!(file && file.type.startsWith('image/')), itens:montarImport(raw, orig, fat)};
+  if (orig === 'conta') { const ds = raw.map(x => x.data).filter(Boolean).sort(), ult = ds[ds.length - 1]; if (ult && ult > (S.cfg.extratoUlt || '')) saveCfg({extratoUlt:ult > hoje() ? hoje() : ult}).catch(() => {}); }
+  S.imp = {orig, fat, ia:!!(file && (file.type.startsWith('image/') || file.type === 'application/pdf' || /\.pdf$/i.test(file.name || ''))), itens:montarImport(raw, orig, fat)};
   mostrarImport();
 };
 function mostrarHolerite(h) {
@@ -4173,13 +4198,13 @@ A.holAplicar = async el => {
 function mostrarImport() {
   const I = S.imp, cc = I.orig.startsWith('cc:') ? cartao(I.orig.slice(3)) : null;
   const lump = cc ? S.lanc.filter(l => l.cartaoId === cc.id && l.mes === I.fat && l.cat === 'Cartão (sem detalhe)') : [];
-  const st = x => x.ign ? `<span class="pill">ignorado: ${esc(x.ign)}</span>` : x.dup ? `<span class="pill">já lançado (${esc(x.dup)})</span>` : x.fixo ? `<span class="pill ok">paga a conta fixa ${esc(x.fixo.desc)}</span>` : '<span class="pill acc">novo</span>';
-  openSheet(`Conferir extrato (${I.itens.length})`, `<p class="muted small">${cc ? `Fatura ${esc(cc.nome)} de ${ymLong(I.fat)}.` : `Origem: ${I.orig === 'conta' ? 'conta' : MEIOS[I.orig]}.`} Desmarque o que não quer gravar e ajuste a categoria se precisar.</p>
+  const st = x => x.ign ? `<span class="pill">ignorado: ${esc(x.ign)}</span>` : x.dup ? `<span class="pill">já lançado (${esc(x.dup)})</span>` : x.fixo ? `<span class="pill ok">paga a conta fixa ${esc(x.fixo.desc)}</span>` : x.parece ? `<span class="pill apagar" style="white-space:normal">parece com ${esc(x.parece.desc)} ${brl(x.parece.valor)} (${dCurto(x.parece.data)}): é o mesmo? Marque só se for outro</span>` : '<span class="pill acc">novo</span>';
+  openSheet(`Conferir extrato (${I.itens.length})`, `<p class="muted small">${cc ? `Fatura ${esc(cc.nome)} de ${ymLong(I.fat)}.` : `Origem: ${I.orig === 'conta' ? 'conta' : MEIOS[I.orig]}.`} <b>Nada é lançado sem você.</b> Só grava o que estiver marcado: o que já está no app e o que parece com algo que você lançou vêm desmarcados. Ajuste a categoria se precisar.</p>
     ${I.itens.some(x => x.fixo && Math.abs(valorFixo(x.fixo, x.data.slice(0, 7)) - x.valor) > .5) ? `<label class="chk" style="margin:10px 0"><input type="checkbox" id="imp-atualiza" checked> Atualizar a previsão dos próximos meses com os valores reais (salário e contas fixas que mudaram)</label>` : ''}
     ${lump.length ? `<label class="chk" style="margin:10px 0"><input type="checkbox" id="imp-lump" checked> Trocar o total sem detalhe desta fatura (${brl(sum(lump))}) pelos itens do extrato</label>` : ''}
     <div class="imp-list">${I.itens.map((x, i) => `<div class="imp-row${x.sel ? '' : ' off'}"><input type="checkbox" class="imp-ck" data-i="${i}" ${x.sel ? 'checked' : ''} aria-label="Importar ${esc(x.desc)}"><div class="tx"><div class="t1">${esc(x.desc)}</div><div class="t2">${dLabel(x.data)}${x.parc ? ' · parcela ' + x.parc : ''} · ${st(x)}</div></div><div class="am ${x.tipo === 'receita' ? 'pos' : ''}">${x.tipo === 'receita' ? '+' : '−'} ${brl(x.valor)}</div><select class="imp-cat" data-i="${i}" aria-label="Categoria">${catOpts(x.tipo, x.cat)}</select></div>`).join('')}</div>
     <div class="form-actions" style="position:sticky;bottom:0;background:var(--surface);padding-top:10px"><button class="btn pri" data-a="impGravar" id="imp-go"></button></div>`, sh => {
-    const upd = () => { const s = I.itens.filter(x => x.sel); $('#imp-go', sh).textContent = `Gravar ${s.length} lançamento${s.length === 1 ? '' : 's'} (${brl(sum(s.filter(x => x.tipo === 'despesa')))} em gastos)`; };
+    const upd = () => { const s = I.itens.filter(x => x.sel); $('#imp-go', sh).textContent = `Lançar os ${s.length} marcado${s.length === 1 ? '' : 's'} (${brl(sum(s.filter(x => x.tipo === 'despesa')))} em gastos)`; };
     sh.addEventListener('change', e => { const i = +e.target.dataset.i; if (e.target.classList.contains('imp-ck')) { I.itens[i].sel = e.target.checked; e.target.closest('.imp-row').classList.toggle('off', !e.target.checked); upd(); } if (e.target.classList.contains('imp-cat')) I.itens[i].cat = e.target.value; });
     upd();
   });
