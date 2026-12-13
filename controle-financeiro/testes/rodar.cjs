@@ -1292,6 +1292,38 @@ async function extratoSemana(b) {
   ok(!(await p.$('#extSemana')), 'com o extrato da semana mandado, o pedido some até a semana seguinte');
   ok(!erros.length, 'sem erro na página: ' + erros.join(' | ')); await p.close();
 }
+async function planejamento(b) {
+  const {p, erros} = await abrir(b, '2026-11-22');
+  await p.evaluate(() => document.querySelector('[data-a="menu"]').click()); await p.waitForTimeout(300);
+  ok(await p.evaluate(() => !!document.querySelector('.mgrid a[href="#planejamento"]')), 'menu ☰ tem o botão Planejamento');
+  await ir(p, '#contas'); ok(await p.evaluate(() => !!document.querySelector('#cortar [data-a=irPlan]')), 'Mês › Dá para cortar tem o atalho Planejamento');
+  await ir(p, '#planejamento');
+  const d = await p.evaluate(() => { const T = window.__T, PP = T.projPool('2026-11'), CM = T.comidaMes('2026-11'), v = c => +document.querySelector(`input[data-pl="${CSS.escape(c)}"]`).value;
+    const dia = PP.cats.filter(c => (PP.proj[c] || 0) > 0.5), com = CM.lista;
+    return {ok:dia.every(c => Math.abs(v(c) - Math.round(PP.proj[c])) <= 1) && com.every(x => Math.abs(v(x.c) - Math.round(x.base)) <= 1), n:dia.length + com.length,
+      tot:document.querySelector('#pl-tot').textContent, soma:Math.round(T.S && (dia.reduce((a, c) => a + PP.proj[c], 0) + com.reduce((a, x) => a + x.base, 0))), hist:!!document.querySelector('.pl-h'), media:document.body.innerText.includes('média')}; });
+  ok(d.ok && d.n >= 4 && d.hist && d.media, `Planejamento já vem preenchido com o projetado de cada categoria (média ou o valor de vocês), com a média e os últimos meses (${d.n} categorias, total ${d.tot})`);
+  const a0 = await p.evaluate(() => window.__T.podeGastar().total);
+  const c = await p.evaluate(() => window.__T.projPool('2026-11').cats.find(c => window.__T.projPool('2026-11').proj[c] > 50));
+  await p.click(`[data-a=plPasso][data-c="${c}"][data-d="10"]`); await p.waitForTimeout(200);
+  const vis = await p.evaluate(() => !document.querySelector('#pl-foot').hidden && /1 mudança/.test(document.querySelector('#pl-foot-t').textContent));
+  ok(vis, 'mexer num valor mostra "1 mudança" e o botão Salvar planejamento');
+  await p.click('[data-a=plSalvar]'); await p.waitForTimeout(900);
+  const r = await p.evaluate(c => ({orc:(window.__T.S.cfg.orc || {})[c], proj:window.__T.projPool('2026-11').proj[c], pode:window.__T.podeGastar().total, toast:(document.querySelector('#toast') || {}).textContent || ''}), c);
+  ok(r.orc != null && Math.abs(r.pode - a0 - 10) < 1.5 && /Pode gastar/.test(r.toast), `Salvar grava em todos os meses e o pode gastar sobe 10 (${Math.round(a0)} → ${Math.round(r.pode)}; ${r.toast})`);
+  // só em um mês à frente
+  await p.click('[data-a=plMes][data-d="1"]'); await p.waitForTimeout(400);
+  await p.evaluate(() => { document.querySelector('input[name=plesc][value=mes]').click(); }); await p.waitForTimeout(100);
+  await p.evaluate(c => { const i = document.querySelector(`input[data-pl="${CSS.escape(c)}"]`); i.value = '7'; i.dispatchEvent(new Event('input', {bubbles:true})); }, c);
+  await p.click('[data-a=plSalvar]'); await p.waitForTimeout(900);
+  const r2 = await p.evaluate(c => ({dez:((window.__T.S.cfg.orcMes || {})['2026-12'] || {})[c], todos:(window.__T.S.cfg.orc || {})[c], pode:window.__T.podeGastar().total}), c);
+  ok(r2.dez === 7 && r2.todos === r.orc && Math.abs(r2.pode - r.pode) < 0.5, `"Só em dez/26" muda só dezembro e não mexe no pode gastar de hoje (${JSON.stringify(r2)})`);
+  // usar a média
+  await p.click('[data-a=plMes][data-d="-1"]'); await p.waitForTimeout(400);
+  await p.click(`[data-a=plMedia][data-c="${c}"]`); await p.click('[data-a=plSalvar]'); await p.waitForTimeout(900);
+  ok(await p.evaluate(c => !(c in (window.__T.S.cfg.orc || {})), c), '"usar a média" volta a categoria para a média');
+  ok(!erros.length, 'sem erro na página: ' + erros.join(' | ')); await p.close();
+}
 async function lancExtras(b) {
   const {p, erros} = await abrir(b, '2026-12-08');
   const grava = (id, d) => p.evaluate(async ([id, d]) => { const db = await window.claude.use('db'); await db.collection('lanc').doc(id).set(d); await new Promise(r => setTimeout(r, 900)); await window.__T.processarCapturas(); await new Promise(r => setTimeout(r, 600)); }, [id, d]);
@@ -1539,6 +1571,7 @@ async function telas(b) {
     secao('Layout novo: topo, próximos pagamentos, desafios, ficha do cartão'); await parte3(b);
     secao('Contas fixas perguntam se já saíram'); await fixoPergunta(b);
     secao('Extrato da semana (Pix não avisa)'); await extratoSemana(b);
+    secao('Planejamento por categoria'); await planejamento(b);
     secao('Mais de um controle no mesmo e-mail'); await controles(b);
     secao('Controle de cliente e aviso de mês apertado'); await controleCliente(b);
     secao('Telas'); await telas(b);

@@ -558,6 +558,15 @@ body.novo .hz .hbtn button{border-radius:14px;padding:12px;font-size:1rem;color:
 .des-fala{display:flex;align-items:center;gap:10px;margin-bottom:10px}.des-fala>span{font-size:2rem}.des-fala p{margin:0;background:var(--accent-soft);border-radius:16px 16px 16px 4px;padding:10px 12px;font-weight:600;font-size:.92rem}
 .des{display:flex;align-items:center;gap:12px;padding:12px;border-radius:16px;border:1px solid var(--line);margin-bottom:8px}.des>.cic.emo{background:var(--surface-2);flex:0 0 44px;height:44px}.des .tx{flex:1;min-width:0;display:flex;flex-direction:column}.des .t1{font-weight:700}.des .t2{font-size:.8rem;color:var(--muted)}
 .des.sug{border-style:dashed}.des.feito{background:var(--pos-soft)}.des.nao{opacity:.75}.des .ib{background:none;border:0;color:var(--muted);font-size:1rem;cursor:pointer;padding:6px}
+.pl-hero{background:linear-gradient(135deg,var(--hero) 0%,color-mix(in srgb,var(--accent) 70%,#fff) 100%);color:#fff;border-radius:24px;padding:18px 20px;margin:4px 0 14px;display:flex;flex-direction:column;gap:4px}
+.pl-hero>b{font-family:var(--f-display);font-size:2.2rem;line-height:1.1}.pl-hero .small{opacity:.9}.pl-hero-r{display:flex;gap:14px;flex-wrap:wrap;font-size:.86rem;opacity:.95}.pl-hero-r b{display:block;font-size:1.05rem}
+.pl-hero .pos{color:#C8F7DC}.pl-hero .neg{color:#FFD2CC}.pl-hero .pl-bar{background:rgba(255,255,255,.25)}.pl-hero .pl-bar i{background:#fff}
+.pl-esc{margin:0 0 12px}.pl-row{display:grid;grid-template-columns:44px 1fr auto;column-gap:12px;row-gap:4px;align-items:center;padding:12px 6px;border-top:1px solid var(--line)}.pl-det{grid-column:2/4}.pl-s{display:flex;justify-content:space-between;gap:8px;align-items:baseline}.pl-s .lnk{white-space:nowrap}.pl-row:first-of-type{border-top:0}.pl-row.ed{background:color-mix(in srgb,var(--accent) 6%,transparent);border-radius:12px}
+.pl-row .cic.emo{width:44px;height:44px;font-size:1.3rem;grid-row:1/3;align-self:start}.pl-n{min-width:0;font-weight:600;display:flex;gap:6px;align-items:center;flex-wrap:wrap}.pl-n .pill{font-size:.62rem}
+.pl-s,.pl-h{font-size:.78rem;color:var(--muted)}.pl-h{opacity:.85}.pl-bar{height:6px;border-radius:6px;background:var(--surface-2);overflow:hidden;margin:5px 0 3px}.pl-bar.big{height:8px;margin-top:10px}.pl-bar i{display:block;height:100%;background:var(--accent);border-radius:6px;transition:width .3s}
+.pl-v{display:flex;justify-content:flex-end}.pl-in{display:flex;align-items:center;gap:2px;background:var(--surface-2);border-radius:14px;padding:2px}.pl-in .ib{width:30px;height:34px;font-size:1.1rem}
+.pl-in label{display:flex;align-items:center;gap:2px;font-size:.8rem;color:var(--muted)}.pl-in input{width:62px;border:0;background:transparent;font:600 1rem var(--f-num,inherit);text-align:right;color:var(--ink);padding:6px 2px}
+.pl-foot[hidden]{display:none}.pl-mais summary{margin:8px 0;cursor:pointer}.pl-foot{position:sticky;bottom:calc(84px + env(safe-area-inset-bottom));z-index:5;display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;background:var(--surface);border:1px solid var(--line);box-shadow:0 8px 24px rgba(0,0,0,.12);border-radius:18px;padding:10px 14px;margin-top:10px}
 .pm-row{display:flex;gap:8px;overflow-x:auto;padding-bottom:4px;scroll-snap-type:x mandatory}
 .pm{flex:0 0 132px;scroll-snap-align:start;text-align:left;border:0;border-radius:16px;padding:10px 12px;font:inherit;color:var(--ink);background:var(--surface-2);display:flex;flex-direction:column;gap:2px;cursor:pointer;border-top:4px solid var(--line)}
 .pm small{font-weight:700;color:var(--muted)}.pm b{font-size:1.15rem}.pm-l{font-size:.72rem;color:var(--muted)}
@@ -1033,6 +1042,7 @@ async function criarLanc(o) {
 
 /* ================= renderização ================= */
 const ICON = {
+  planejamento:'<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>',
   inicio:'<path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/>',
   extrato:'<path d="M5 4h14v16H5z"/><path d="M9 8h6M9 12h6M9 16h4"/>',
   fixos:'<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/>',
@@ -1052,7 +1062,7 @@ ICON.contas = '<rect x="4" y="5" width="16" height="15" rx="2"/><path d="M4 10h1
 ICON.ajuda = '<path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z"/><path d="M9.5 9.5a2.5 2.5 0 1 1 3.3 2.4c-.5.2-.8.6-.8 1.1v.5M12 16.5h.01"/>';
 const VIEWS = [
   ['inicio','Hoje'], ['contas','Mês'], ['planos','Ano'], ['ajuda','Ajuda'],
-  ['extrato','Lançamentos'], ['guardado','Guardado'], ['fixos','Contas e limites'], ['cartoes','Cartões'], ['emprestimos','Empréstimos'], ['investimentos','Investimentos'], ['anual','Visão anual'], ['carteiras','Contas e carteiras'], ['ajustes','Ajustes'],
+  ['extrato','Lançamentos'], ['planejamento','Planejamento'], ['guardado','Guardado'], ['fixos','Contas e limites'], ['cartoes','Cartões'], ['emprestimos','Empréstimos'], ['investimentos','Investimentos'], ['anual','Visão anual'], ['carteiras','Contas e carteiras'], ['ajustes','Ajustes'],
 ];
 function renderNav() {
   const usa = S.db ? temSecao() : {guardado:true, cartoes:true, emprestimos:true, investimentos:true};
@@ -2159,7 +2169,7 @@ function vContasHoje() {
   cortar.forEach(x => { x.acima = r2(Math.max(0, x.g - x.pv)); });
   cortar.sort((a, b) => b.acima - a.acima || b.falta - a.falta);
   const totAcima = sum(cortar, x => x.acima), totFalta = sum(cortar, x => x.falta);
-  const blocoSim = cortar.length ? `<section class="sec2" id="cortar"><div class="sec2-h"><h2 style="text-transform:none">Dá para cortar</h2><span class="small" style="text-align:right">${atualM && totAcima > 0.5 ? `<b class="num neg">${brl0(totAcima)}</b> acima do previsto` : `falta gastar <b class="num">${brl0(totFalta)}</b>`}</span></div><p class="small muted" style="margin:-4px 0 6px">O dia a dia e a comida: é aqui que o salário e o vale vazam. ${atualM ? 'Cada linha mostra o que já foi e o previsto; onde passou, é onde dá para gastar menos.' : 'O que está previsto para o mês.'}</p>
+  const blocoSim = cortar.length ? `<section class="sec2" id="cortar"><div class="sec2-h"><h2 style="text-transform:none">Dá para cortar</h2><button class="btn sm" data-a="irPlan" style="margin-left:auto;margin-right:8px">Planejamento</button><span class="small" style="text-align:right">${atualM && totAcima > 0.5 ? `<b class="num neg">${brl0(totAcima)}</b> acima do previsto` : `falta gastar <b class="num">${brl0(totFalta)}</b>`}</span></div><p class="small muted" style="margin:-4px 0 6px">O dia a dia e a comida: é aqui que o salário e o vale vazam. ${atualM ? 'Cada linha mostra o que já foi e o previsto; onde passou, é onde dá para gastar menos.' : 'O que está previsto para o mês.'}</p>
     ${cortar.map(x => `<div class="li" data-a="prevCat" data-c="${esc(x.c)}" data-m="${m}" data-g="${x.com ? 'com' : 'dia'}" role="button" tabindex="0">${catIco(x.c, 'despesa')}<span class="tx"><span class="t1">${esc(x.nome)}${x.com ? ' <span class="tag">comida</span>' : ''}</span><span class="t2" style="white-space:normal">${atualM ? `já foi ${brl0(x.g)} · previsto ${brl0(x.pv)}` : `previsto ${brl0(x.pv)}`}${x.md > 0.5 && Math.abs(x.md - x.pv) > 0.5 ? ` · média ${brl0(x.md)}` : ''}${x.acima > 0.5 ? ` · <span class="neg">${brl0(x.acima)} acima</span>` : ''}${atualM && novoLayout() && x.acima <= 0.5 && ritmoDia(x.g, x.pv, m) ? ` · <span style="color:var(--warn)">no ritmo de agora, passa do previsto no dia ${ritmoDia(x.g, x.pv, m)}</span>` : ''}</span></span><span class="am">${x.passou > 0.5 ? '<span class="neg">passou</span>' : brl0(x.falta)}</span><span class="chev">›</span></div>`).join('')}</section>` : '';
   // entrou a mais: férias, 13º, PLR… já com destino, antes de parecer sobra
   const extras = extrasMes(m);
@@ -4025,7 +4035,87 @@ function vAjustes() {
 }
 
 /* ---------- roteamento ---------- */
-const RENDER = {guardado:vGuardado, inicio:vHoje, contas:vContasHoje, planos:vPlanos, ajuda:vAjuda, mes:vInicio, projecao:vInicio, extrato:vExtrato, fixos:vFixos, cartoes:vCartoes, emprestimos:vEmprestimos, investimentos:vInvest, objetivos:vObjetivos, anual:vAnual, carteiras:vCarteiras, ajustes:vAjustes};
+
+/* ---------- Planejamento (como no PingDin): o projetado de cada categoria do dia a dia e da comida, já preenchido pela média
+   ou pelo valor que vocês escolheram; mostra o que foi gasto nos últimos meses e deixa mudar tudo de uma vez ---------- */
+function planDados(m) {
+  const PP = projPool(m), AJ = ajusteMes(m), hv = histVar(), orc = orcDoMes(m), CM = comidaMes(m), hist = c => [-3, -2, -1].map(d => { const mm = addM(m, d); return {m:mm, v:r2((ajusteMes(mm).gasto || {})[c] || 0)}; });
+  const dia = PP.cats.map(c => ({c, g:'dia', plan:r2(PP.proj[c] || 0), media:r2(PP.media[c] || 0), mudou:!!PP.mudou[c], teto:!!PP.peloTeto[c], gasto:r2(AJ.gasto[c] || 0)}));
+  DIA_CATS.filter(c => noPool(c) && !PP.cats.includes(c)).forEach(c => dia.push({c, g:'dia', plan:0, media:0, mudou:false, teto:false, gasto:r2(AJ.gasto[c] || 0)}));
+  const com = CM.lista.map(x => ({c:x.c, g:'com', plan:x.base, media:r2(hv[x.c] ? hv[x.c].tot : 0), mudou:+orc[x.c] > 0, teto:false, gasto:x.gasto}));
+  vaCats().filter(c => !ehPool(c) && !com.some(x => x.c === c)).forEach(c => com.push({c, g:'com', plan:0, media:0, mudou:false, teto:false, gasto:0}));
+  [...dia, ...com].forEach(x => { x.hist = hist(x.c); });
+  const ord = (a, b) => (b.plan + b.gasto) - (a.plan + a.gasto);
+  return {m, dia:dia.sort(ord), com:com.sort(ord)};
+}
+const planVal = x => S.plMedia && S.plMedia.has(x.c) ? x.media : S.plEd && x.c in S.plEd ? S.plEd[x.c] : x.plan;
+function planLinha(x, ro) {
+  const v = planVal(x), pc = v > 0.5 ? Math.min(100, x.gasto / v * 100) : x.gasto > 0.5 ? 100 : 0, passou = x.gasto > v + 0.5, ed = (S.plEd && x.c in S.plEd) || (S.plMedia && S.plMedia.has(x.c));
+  const [bg] = CORES[(CAT_VIS[x.c] || [0, 'cinza'])[1]] || CORES.cinza;
+  const chip = ed ? '<span class="pill acc">mudou</span>' : x.mudou ? '<span class="pill">seu valor</span>' : x.teto ? '<span class="pill">do teto</span>' : x.media > 0.5 ? '<span class="pill ok">média</span>' : '';
+  const hs = x.hist.filter(h => h.v > 0.5).length ? x.hist.map(h => `${MESL[+h.m.slice(5) - 1].slice(0, 3).toLowerCase()} ${brl0(h.v)}`).join(' · ') : 'sem gasto nos últimos meses';
+  return `<div class="pl-row${ed ? ' ed' : ''}" data-plc="${esc(x.c)}"><span class="cic emo" style="background:${bg}" aria-hidden="true">${emoDe(x.c)}</span>
+    <div class="pl-n"><span>${esc(nomeDia(x.c))}</span> ${chip}</div>
+    <div class="pl-v">${ro ? `<b class="num">${brl0(v)}</b>` : `<div class="pl-in"><button class="ib" data-a="plPasso" data-c="${esc(x.c)}" data-d="-10" aria-label="Menos 10">−</button><label><span>R$</span><input inputmode="decimal" data-pl="${esc(x.c)}" value="${Math.round(v)}" aria-label="Planejado de ${esc(nomeDia(x.c))}"></label><button class="ib" data-a="plPasso" data-c="${esc(x.c)}" data-d="10" aria-label="Mais 10">+</button></div>`}</div>
+    <div class="pl-det"><div class="pl-s"><span>${x.media > 0.5 ? `média <b>${brl0(x.media)}</b>` : 'sem média ainda'}${S.plMes === ymNow() ? ` · gastou <b>${brl0(x.gasto)}</b>` : ''}</span>${!ro && (x.mudou || ed) && x.media > 0.5 && Math.abs(v - x.media) > 0.5 ? `<button class="lnk small" data-a="plMedia" data-c="${esc(x.c)}">usar a média</button>` : ''}</div>
+      <div class="pl-bar"><i style="width:${pc}%;${passou ? 'background:var(--neg)' : ''}"></i></div>
+      <div class="pl-h">${hs}</div></div></div>`;
+}
+function vPlanejamento() {
+  const m0 = ymNow(); if (!S.plMes || S.plMes < m0) S.plMes = m0; const m = S.plMes, ro = soVer(), D = planDados(m), esc_ = S.plEsc || 'todos';
+  const tem = x => x.plan > 0.5 || x.gasto > 0.5 || x.media > 0.5 || (S.plEd && x.c in S.plEd), ativos = L => L.filter(tem), resto = L => L.filter(x => !tem(x));
+  const tot = L => sum(L, planVal), tD = tot(D.dia), tC = tot(D.com), gT = sum([...D.dia, ...D.com], x => x.gasto), mT = sum([...D.dia, ...D.com], x => x.media);
+  const sec_ = (id, tit, sub, L) => `<section class="sec2 pl-sec" id="${id}"><div class="sec2-h"><h2 style="text-transform:none">${tit}</h2><b class="num" data-pltot="${id}">${brl0(tot(L))}</b></div><p class="small muted" style="margin:-4px 0 6px">${sub}</p>
+    ${ativos(L).map(x => planLinha(x, ro)).join('')}${resto(L).length && !ro ? `<details class="pl-mais"><summary class="small lk">+ Planejar outra categoria (${resto(L).length})</summary>${resto(L).map(x => planLinha(x, ro)).join('')}</details>` : ''}</section>`;
+  const nav = `<div class="mesnav"><button class="ib" data-a="plMes" data-d="-1" aria-label="Mês anterior" ${m <= m0 ? 'disabled' : ''}>‹</button><div class="mesnav-l">${ymLong(m)}</div><button class="ib" data-a="plMes" data-d="1" aria-label="Próximo mês">›</button></div>`;
+  const dirty = (S.plEd && Object.keys(S.plEd).length) || (S.plMedia && S.plMedia.size);
+  return `${header('Planejamento', 'Quanto gastar em cada coisa', nav)}
+    <section class="pl-hero"><span class="small">Planejado para ${ymLabel(m)}</span><b class="num" id="pl-tot">${brl0(tD + tC)}</b>
+      <div class="pl-hero-r"><span>Dia a dia <b class="num" id="pl-td">${brl0(tD)}</b></span><span>Comida <b class="num" id="pl-tc">${brl0(tC)}</b></span>${mT > 0.5 ? `<span>Média <b class="num">${brl0(mT)}</b></span>` : ''}</div>
+      ${m === m0 ? `<div class="pl-bar big"><i style="width:${Math.min(100, (tD + tC) > 0.5 ? gT / (tD + tC) * 100 : 0)}%"></i></div><span class="small">Já foi ${brl0(gT)} (${(tD + tC) > 0.5 ? Math.round(gT / (tD + tC) * 100) : 0}%)</span>` : ''}
+      <p class="small" id="pl-conta" style="margin:8px 0 0">${planContaTxt()}</p></section>
+    ${ro ? '' : `<div class="seg pl-esc" role="radiogroup" aria-label="As mudanças valem para"><label><input type="radio" name="plesc" value="todos" data-a="plEsc" ${esc_ === 'todos' ? 'checked' : ''}><span>Todos os meses</span></label><label><input type="radio" name="plesc" value="mes" data-a="plEsc" ${esc_ === 'mes' ? 'checked' : ''}><span>Só em ${ymLabel(m)}</span></label></div>`}
+    ${sec_('plDia', '🛍️ Dia a dia', 'Sai do salário: é o "pode gastar". Já vem com a média dos últimos meses (sem viagem); mude o que quiser.', D.dia)}
+    ${sec_('plCom', '🍽️ Comida', 'Sai primeiro do vale; o que passar sai da conta.', D.com)}
+    ${ro ? '' : `<div class="pl-foot" id="pl-foot" ${dirty ? '' : 'hidden'}><span class="small" id="pl-foot-t">${planFootTxt(D)}</span><div class="row" style="gap:8px"><button class="btn" data-a="plDesf">Desfazer</button><button class="btn pri" data-a="plSalvar">Salvar planejamento</button></div></div>`}`;
+}
+const planContaTxt = () => { const F = fluxo(); if (!F.length || F[0].semSaldo) return ''; const p = F.reduce((x, y) => y.livre < x.livre ? y : x);
+  return `Seguindo o planejado, o mês mais justo é <b>${ymLabel(p.m)}</b>, que termina com <b class="${p.livre < -0.5 ? 'neg' : 'pos'}">${brl0(p.livre)}</b> (conta + caixinha). Ao salvar, eu mostro como o pode gastar e o mês mais justo mudam.`; };
+const planFootTxt = D => { const L = [...D.dia, ...D.com], n = L.filter(x => (S.plEd && x.c in S.plEd) || (S.plMedia && S.plMedia.has(x.c))).length, a = sum(L, x => x.plan), b = sum(L, planVal); return `${n} mudança${n === 1 ? '' : 's'} · ${brl0(a)} → <b>${brl0(b)}</b>${(S.plEsc || 'todos') === 'mes' ? ` só em ${ymLabel(S.plMes)}` : ' por mês'}`; };
+// mexeu num valor: atualiza os totais na hora, sem redesenhar (o cursor fica onde está)
+function planAtualiza() {
+  const D = planDados(S.plMes), tD = sum(D.dia, planVal), tC = sum(D.com, planVal), t = (id, v) => { const e = $(id); if (e) e.innerHTML = v; };
+  t('#pl-tot', brl0(tD + tC)); t('#pl-td', brl0(tD)); t('#pl-tc', brl0(tC)); t('[data-pltot="plDia"]', brl0(tD)); t('[data-pltot="plCom"]', brl0(tC));
+  [...D.dia, ...D.com].forEach(x => { const r = document.querySelector(`.pl-row[data-plc="${CSS.escape(x.c)}"]`); if (!r) return; const v = planVal(x), i = r.querySelector('.pl-bar i'), ed = (S.plEd && x.c in S.plEd) || (S.plMedia && S.plMedia.has(x.c));
+    r.classList.toggle('ed', !!ed); if (i) { i.style.width = (v > 0.5 ? Math.min(100, x.gasto / v * 100) : x.gasto > 0.5 ? 100 : 0) + '%'; i.style.background = x.gasto > v + 0.5 ? 'var(--neg)' : ''; } });
+  const f = $('#pl-foot'), dirty = Object.keys(S.plEd || {}).length || (S.plMedia && S.plMedia.size); if (f) { f.hidden = !dirty; t('#pl-foot-t', planFootTxt(D)); }
+}
+document.addEventListener('input', e => { const i = e.target; if (!i || !i.dataset || i.dataset.pl == null) return; S.plEd = S.plEd || {}; const v = i.value.trim() === '' ? 0 : parseValor(i.value);
+  if (!(v >= 0)) return; S.plEd[i.dataset.pl] = r2(v); if (S.plMedia) S.plMedia.delete(i.dataset.pl); planAtualiza(); });
+A.plMes = el => { if (Object.keys(S.plEd || {}).length && !confirm('Descartar as mudanças que ainda não foram salvas?')) return; S.plEd = {}; S.plMedia = new Set(); S.plMes = addM(S.plMes || ymNow(), +el.dataset.d); render(); };
+A.plEsc = el => { S.plEsc = el.value === 'mes' ? 'mes' : 'todos'; planAtualiza(); };
+A.plPasso = el => { const c = el.dataset.c, i = document.querySelector(`input[data-pl="${CSS.escape(c)}"]`); if (!i) return; const v = Math.max(0, Math.round((parseValor(i.value) || 0) + +el.dataset.d)); i.value = v; i.dispatchEvent(new Event('input', {bubbles:true})); };
+A.plMedia = el => { const c = el.dataset.c, x = [...planDados(S.plMes).dia, ...planDados(S.plMes).com].find(y => y.c === c); if (!x) return; S.plMedia = S.plMedia || new Set(); S.plMedia.add(c); if (S.plEd) delete S.plEd[c];
+  const i = document.querySelector(`input[data-pl="${CSS.escape(c)}"]`); if (i) i.value = Math.round(x.media); el.remove(); planAtualiza(); };
+A.irPlan = () => { S.plMes = S.calMes && S.calMes > ymNow() ? S.calMes : ymNow(); location.hash = '#planejamento'; };
+A.plDesf = () => { S.plEd = {}; S.plMedia = new Set(); render(); };
+A.plSalvar = async el => {
+  const m = S.plMes, m0 = ymNow(), esc_ = S.plEsc || 'todos', D = planDados(m), L = [...D.dia, ...D.com], ed = S.plEd || {}, md = S.plMedia || new Set();
+  if (L.some(x => x.g === 'com' && x.c in ed && !(ed[x.c] > 0) && x.media > 0.5)) return toast('Comida não fica em zero: coloque quanto pretende gastar.');
+  const pior = () => { const F = fluxo(); return F.length ? F.reduce((x, y) => y.livre < x.livre ? y : x) : null; }, j0 = pior();
+  const a = podeGastar(), o = {...(S.cfg.orc || {})}, om = {...(S.cfg.orcMes || {})}, dm = {...(om[m] || {})}; let n = 0;
+  L.forEach(x => { if (md.has(x.c)) { delete o[x.c]; delete dm[x.c]; n++; return; } if (!(x.c in ed)) return; const v = ed[x.c]; if (Math.abs(v - x.plan) < 0.5 && !(esc_ === 'mes')) return; n++;
+    if (esc_ === 'mes') dm[x.c] = v; else { o[x.c] = v; delete dm[x.c]; }
+    // zerar tira só o que falta: no mês atual fica no que já foi gasto
+    if (v === 0 && ehPool(x.c) && (esc_ !== 'mes' || m === m0)) { const jaG = m === m0 ? x.gasto : r2((ajusteMes(m0).gasto || {})[x.c] || 0); if (jaG > 0.5) { if (m === m0) dm[x.c] = jaG; else om[m0] = {...(om[m0] || {}), [x.c]:jaG}; } } });
+  if (Object.keys(dm).length) om[m] = dm; else delete om[m];
+  if (!n) { S.plEd = {}; S.plMedia = new Set(); render(); return toast('Nada mudou.'); }
+  el.disabled = true; try { await saveCfg({orc:o, orcMes:om}); _flx = null; } catch (_) { el.disabled = false; return; }
+  S.plEd = {}; S.plMedia = new Set(); const d = podeGastar(), sn = x => (x < -0.5 ? '− ' : '+ ') + brl0(Math.abs(x));
+  toast(`Planejamento salvo (${n} categoria${n > 1 ? 's' : ''}${esc_ === 'mes' ? ', só em ' + ymLabel(m) : ''}).${a && d && Math.abs(a.total - d.total) > 0.5 ? ` Pode gastar: ${brl0(a.total)} → ${brl0(d.total)}.` : ''}${(() => { const j1 = pior(); return j0 && j1 && (j0.m !== j1.m || Math.abs(j0.livre - j1.livre) > 0.5) ? ` Mês mais justo: ${ymLabel(j0.m)} ${brl0(j0.livre)} → ${ymLabel(j1.m)} ${brl0(j1.livre)}.` : ''; })()}`, 8000);
+  render();
+};
+const RENDER = {planejamento:vPlanejamento, guardado:vGuardado, inicio:vHoje, contas:vContasHoje, planos:vPlanos, ajuda:vAjuda, mes:vInicio, projecao:vInicio, extrato:vExtrato, fixos:vFixos, cartoes:vCartoes, emprestimos:vEmprestimos, investimentos:vInvest, objetivos:vObjetivos, anual:vAnual, carteiras:vCarteiras, ajustes:vAjustes};
 let _raf = 0;
 function render() { _flx = null; _base = null; _pmC = null; cancelAnimationFrame(_raf); _raf = requestAnimationFrame(doRender); }
 function doRender() {
@@ -5169,7 +5259,7 @@ A.menu = () => {
   const ctl = cs.length > 1 ? `<p class="lk-lbl">CONTROLES</p><div class="sec2" style="background:var(--surface-2);box-shadow:none;padding:2px 14px;margin-bottom:16px">${cs.map(c => `<div class="ri"><span class="tx"><span class="t1">${esc(c.nome)}${aberto(c) ? ' <span class="pill acc">aberto</span>' : ''}</span><span class="t2">${c.papel === 'dono' ? 'você controla' : c.papel === 'edita' ? 'você lança e corrige' : 'só ver'}</span></span>${aberto(c) ? '' : `<button class="btn sm" data-a="trocarCasa" data-id="${esc(c.id)}">Abrir</button>`}</div>`).join('')}</div>` : '';
   // menu que cresce: aparece o que a casa já usa; o resto fica em "Mais" (com o caminho para começar)
   const usa = temSecao(), mais = [['#anual', 'Relatórios do ano'], ...(!usa.guardado ? [['#guardado', 'Caixinhas: guardar para um plano']] : []), ...(!usa.cartoes ? [['#cartoes', 'Cartões de crédito']] : []), ...(!usa.emprestimos ? [['#emprestimos', 'Dívidas e empréstimos']] : []), ...(!usa.investimentos ? [['#investimentos', 'Reservas e investimentos']] : [])];
-  openSheet('Menu', `${ctl}<div class="mgrid">${it('#extrato', 'Lançamentos', 'M4 6h16M4 12h16M4 18h10', 'teal')}${it('#fixos', 'Contas fixas e rendas', 'doc', 'verde')}${usa.guardado ? it('#guardado', 'Guardado', 'cofre', 'azul') : ''}${usa.cartoes ? it('#cartoes', 'Cartões e parcelas', 'cartao', 'roxo') : ''}${usa.emprestimos ? it('#emprestimos', 'Dívidas', 'M12 3v18M7 7h7a3 3 0 0 1 0 6H9a3 3 0 0 0 0 6h8', 'vermelho') : ''}${usa.investimentos ? it('#investimentos', 'Reservas', 'M4 20V10M10 20V4M16 20v-7M22 20H2', 'azul') : ''}${soVer() ? '' : `<button data-a="importarExtrato"><span class="cic" style="background:${CORES.cinza[0]};color:${CORES.cinza[1]}">${svgI('entra', 22)}</span>Importar extrato</button>`}${mais.map(([h, t]) => it(h, t.replace(/:.*$/, ''), {'#anual':'M4 20V10M10 20V4M16 20v-7M22 20H2', '#guardado':'cofre', '#cartoes':'cartao', '#emprestimos':'M12 3v18M7 7h7a3 3 0 0 1 0 6H9a3 3 0 0 0 0 6h8', '#investimentos':'M4 20V10M10 20V4M16 20v-7M22 20H2'}[h] || 'doc', {'#anual':'verde', '#guardado':'azul', '#cartoes':'roxo', '#emprestimos':'vermelho', '#investimentos':'azul'}[h] || 'teal')).join('')}</div>
+  openSheet('Menu', `${ctl}<div class="mgrid">${it('#planejamento', 'Planejamento', 'M4 20V10M10 20V4M16 20v-7M22 20H2', 'roxo')}${it('#extrato', 'Lançamentos', 'M4 6h16M4 12h16M4 18h10', 'teal')}${it('#fixos', 'Contas fixas e rendas', 'doc', 'verde')}${usa.guardado ? it('#guardado', 'Guardado', 'cofre', 'azul') : ''}${usa.cartoes ? it('#cartoes', 'Cartões e parcelas', 'cartao', 'roxo') : ''}${usa.emprestimos ? it('#emprestimos', 'Dívidas', 'M12 3v18M7 7h7a3 3 0 0 1 0 6H9a3 3 0 0 0 0 6h8', 'vermelho') : ''}${usa.investimentos ? it('#investimentos', 'Reservas', 'M4 20V10M10 20V4M16 20v-7M22 20H2', 'azul') : ''}${soVer() ? '' : `<button data-a="importarExtrato"><span class="cic" style="background:${CORES.cinza[0]};color:${CORES.cinza[1]}">${svgI('entra', 22)}</span>Importar extrato</button>`}${mais.map(([h, t]) => it(h, t.replace(/:.*$/, ''), {'#anual':'M4 20V10M10 20V4M16 20v-7M22 20H2', '#guardado':'cofre', '#cartoes':'cartao', '#emprestimos':'M12 3v18M7 7h7a3 3 0 0 1 0 6H9a3 3 0 0 0 0 6h8', '#investimentos':'M4 20V10M10 20V4M16 20v-7M22 20H2'}[h] || 'doc', {'#anual':'verde', '#guardado':'azul', '#cartoes':'roxo', '#emprestimos':'vermelho', '#investimentos':'azul'}[h] || 'teal')).join('')}</div>
     <p class="lk-lbl" style="margin-top:18px">AJUSTES RÁPIDOS</p>
     <div class="sec2" style="background:var(--surface-2);box-shadow:none;padding:2px 14px">
       <div class="ri"><span class="tx"><span class="t1">Abrir com senha</span><span class="t2">${pinGet() ? 'pede a senha ao abrir neste aparelho' : 'protege os números da casa'}</span></span><button class="sw" role="switch" aria-checked="${!!pinGet()}" aria-label="Abrir com senha" data-a="pinToggle"></button></div>
