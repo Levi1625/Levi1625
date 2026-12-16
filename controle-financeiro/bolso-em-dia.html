@@ -3209,6 +3209,21 @@ function saldoDe(id, sd) {   // o saldo conferido + o que entrou e saiu dessa co
   transfs().forEach(t => { if (t.d > T || !(t.em > sd.em)) return; if (contaOk(t.de) === id && t.de) v -= +t.v; if (contaOk(t.para) === id && t.para) v += +t.v; });
   return r2(v);
 }
+// Lançamento que já estava dentro do saldo conferido (aconteceu antes de você conferir com o banco): apagar ou mudar não mexe no saldo
+// sozinho, porque o saldo do banco é a verdade. O app pergunta: se o gasto não aconteceu, o valor volta para o saldo (ajusta o conferido).
+const sdConta = id => id === PRINC ? S.cfg.saldo : ((S.cfg.contas || {})[id] || {}).saldo;
+function noSaldoEf(l) { if (!l) return null; const id = contaDe(l), sd = sdConta(id); if (!sd || sd.v == null || !jaNoSaldo(l, sd) || (l.data && l.data > hoje())) return null;
+  const v = l.tipo === 'receita' ? (isVARec(l) ? 0 : -(+l.valor || 0)) : CASH.includes(l.meio) ? +l.valor || 0 : 0; return Math.abs(v) > 0.004 ? {id, v:r2(v), d:sd.d} : null; }
+// o que muda no saldo conferido ao trocar "antes" por "depois" (depois = null: apagado); por conta
+function saldoDelta(antes, depois) { const out = {}; antes.forEach(l => { const e = noSaldoEf(l); if (e) out[e.id] = r2((out[e.id] || 0) + e.v); }); depois.forEach(l => { const e = noSaldoEf(l); if (e) out[e.id] = r2((out[e.id] || 0) - e.v); });
+  return Object.entries(out).filter(([, v]) => Math.abs(v) > 0.004).map(([id, v]) => ({id, v})); }
+async function ajustarSaldo(id, v) { const sd = sdConta(id); if (!sd || sd.v == null) return;
+  if (id === PRINC) await saveCfg({saldo:{...sd, v:r2(+sd.v + v)}}); else { const c = S.cfg.contas[id]; await saveCfg({contas:{...S.cfg.contas, [id]:{...c, saldo:{...c.saldo, v:r2(+c.saldo.v + v)}}}}); } _flx = null; }
+const saldoPergBtns = ds => ds.map(x => `<button class="btn sm pri" type="button" data-a="saldoAj" data-c="${x.id}" data-v="${x.v}">${x.v > 0 ? `Devolver ${brl(x.v)} ao saldo` : `Tirar ${brl(-x.v)} do saldo`}${temContas() ? ` (${esc(nomeConta(x.id))})` : ''}</button>`).join('');
+const saldoPergTxt = ds => `Isso já estava dentro do saldo que você conferiu com o banco${sdConta(ds[0].id) && sdConta(ds[0].id).d ? ` em ${dCurto(sdConta(ds[0].id).d)}` : ''}. ${ds[0].v > 0 ? 'Se o gasto <b>não aconteceu</b>, o dinheiro volta para a conta.' : 'Se o dinheiro <b>não entrou</b>, ele sai do saldo.'} Se estava lançado duas vezes, o saldo do banco já está certo.`;
+function saldoPerg(ds) { if (!ds.length) return; openSheet('O saldo da conta muda?', `<p class="small" style="margin-top:0">${saldoPergTxt(ds)}</p><div class="form-actions" style="flex-wrap:wrap">${saldoPergBtns(ds)}<button class="btn" data-a="closeSheet">Não, o saldo do banco já está certo</button></div>`); }
+A.saldoAj = async el => { const id = el.dataset.c, v = +el.dataset.v; el.disabled = true; try { await ajustarSaldo(id, v); } catch (_) { el.disabled = false; return; }
+  toast(`${v > 0 ? `${brl(v)} voltou para o saldo` : `${brl(-v)} saiu do saldo`}. Na conta hoje: ${brl(saldoHoje())}`, 6000); el.closest('.row, .form-actions') && el.closest('.row, .form-actions').querySelectorAll('[data-a=saldoAj]').forEach(b => b.remove()); if ($('#sheet') && !$('#sheet').hidden && /O saldo da conta muda/.test($('#sheet').textContent)) closeSheet(); render(); };
 const saldoContaId = id => id === PRINC ? saldoDe(PRINC, S.cfg.saldo) : saldoDe(id, (S.cfg.contas[id] || {}).saldo);
 // quanto passar de uma conta para outra: cada conta paga as suas contas fixas e faturas até o dinheiro dela entrar
 function planTransf() {
@@ -4391,7 +4406,7 @@ F.lanc = async (f) => {
       ['cartaoId', 'objId', 'objItem', 'obs', 'contaId'].forEach(k => { if (!n[k]) delete n[k]; });
       if (o.tipo === 'receita') { delete n.nparc; }
       if (old.grupo) n.nparc = old.nparc;
-      await put(COLS.lanc, d.id, n); _learn = null; toast('Lançamento atualizado');
+      await put(COLS.lanc, d.id, n); _learn = null; toast('Lançamento atualizado'); f._saldoDs = saldoDelta([old], [n]);
     } else {
       if (d.fixo) {
         const fid = await put(COLS.fixos, null, {tipo:o.tipo, desc:o.desc, valor:r2(valor), cat:o.cat, dia:+o.data.slice(8), meio:o.meio, ...(o.cartaoId ? {cartaoId:o.cartaoId} : {}), inicio:o.data.slice(0, 7), ativo:true});
@@ -4401,7 +4416,7 @@ F.lanc = async (f) => {
       toast(`${o.nparc > 1 ? `Lançado em ${o.nparc} parcelas` : 'Lançado'}${g0 ? ` · ${ef ? ef : `pode gastar ${brl0(g0.total)} → ${brl0(Math.max(0, g0.total - valor))}`}` : ''}`, 6000);
       if (o.cat === 'Outros' || o.cat === 'Outras receitas') aiCategorizar(ids[0], o.desc, o.tipo);
     }
-    closeSheet();
+    closeSheet(); if (f._saldoDs && f._saldoDs.length) saldoPerg(f._saldoDs);
   } catch (_) { btn.disabled = false; }
 };
 
@@ -4747,10 +4762,10 @@ async function fazMudanca(cmd) {
   if (cmd.t === 'valor' || cmd.t === 'apagar') {
     const l = cmd.l, antesL = S.lanc, grupo = l.grupo ? S.lanc.filter(x => x.grupo === l.grupo) : [l], quem = `<b>${esc(l.desc)}</b> ${brl(+l.valor)}${l.data ? ` (${dCurto(l.data)})` : ''}`;
     if (cmd.t === 'valor' && grupo.length > 1) return `O último lançamento (${quem}) é uma compra parcelada: abra para mudar o valor.<div class="row" style="margin-top:8px"><button class="btn sm" data-a="editLanc" data-id="${l.id}">Abrir</button></div>`;
-    _desf = {docs:grupo.map(x => ({col:COLS.lanc, id:x.id, doc:strip(x)}))};
+    _desf = {docs:grupo.map(x => ({col:COLS.lanc, id:x.id, doc:strip(x)}))}; const dsS = cmd.t === 'apagar' ? saldoDelta(grupo, []) : saldoDelta([l], [{...l, valor:r2(cmd.v)}]);
     if (cmd.t === 'apagar') for (const x of grupo) await del(COLS.lanc, x.id); else await put(COLS.lanc, l.id, {...strip(l), valor:r2(cmd.v)});
     await esperaDados('lanc', antesL); _flx = null;
-    return `✓ ${cmd.t === 'apagar' ? `Apaguei ${quem}${grupo.length > 1 ? ` (as ${grupo.length} parcelas)` : ''}.` : `Corrigi ${quem} → <b>${brl(cmd.v)}</b>.`}${efeitoMud(a, podeGastar())}<div class="row" style="gap:6px;margin-top:8px"><button class="btn sm" data-a="desfazerMud">Desfazer</button></div>`;
+    return `✓ ${cmd.t === 'apagar' ? `Apaguei ${quem}${grupo.length > 1 ? ` (as ${grupo.length} parcelas)` : ''}.` : `Corrigi ${quem} → <b>${brl(cmd.v)}</b>.`}${efeitoMud(a, podeGastar())}${dsS.length ? `<p class="small" style="margin:8px 0 0">${saldoPergTxt(dsS)}</p>` : ''}<div class="row" style="gap:6px;margin-top:8px;flex-wrap:wrap">${saldoPergBtns(dsS)}<button class="btn sm" data-a="desfazerMud">Desfazer</button></div>`;
   }
   return null;
 }
@@ -5371,8 +5386,13 @@ A.lkDesfazer = async () => { await A.desfazerUltimo(); S.lkRes = ''; lkRender();
 A.formCompleto = () => { const v = $('#s-rapido')?.value || ''; const p = v.trim() ? parseRapido(v) : {}; closeSheet(); formLanc(v.trim() ? {...p, valor:isNaN(p.valor) ? '' : p.valor} : {}); };
 A.rapidoDetalhes = () => { const v = $('#q-rapido')?.value || ''; const p = parseRapido(v); formLanc({...p, valor:isNaN(p.valor) ? '' : p.valor, cat:p.cat}); };
 A.editLanc = el => { const l = S.lanc.find(x => x.id === el.dataset.id); if (l) formLanc(l); };
-A.delLanc = async el => { if (el.dataset.ok !== '1') { el.dataset.ok = '1'; el.textContent = 'Toque de novo para excluir'; return; } try { await del(COLS.lanc, el.dataset.id); toast('Lançamento excluído'); closeSheet(); } catch (_) {} };
-A.delGrupo = async el => { if (el.dataset.ok !== '1') { el.dataset.ok = '1'; el.textContent = 'Confirmar: excluir todas'; return; } const g = S.lanc.filter(l => l.grupo === el.dataset.g); try { for (const l of g) await del(COLS.lanc, l.id); toast(`${g.length} parcelas excluídas`); closeSheet(); } catch (_) {} };
+A.delLanc = async el => { const l = S.lanc.find(x => x.id === el.dataset.id), ds = saldoDelta([l], []);
+  if (el.dataset.ok !== '1') { el.dataset.ok = '1'; if (ds.length) { el.outerHTML = `<div class="sec2" style="flex-basis:100%;margin:8px 0 0"><p class="small" style="margin:0 0 8px">${saldoPergTxt(ds)}</p><div class="row" style="gap:8px;flex-wrap:wrap"><button class="btn sm dang" type="button" data-a="delLancS" data-id="${el.dataset.id}" data-s="1">Excluir e devolver ${brl(ds[0].v > 0 ? ds[0].v : -ds[0].v)} ${ds[0].v > 0 ? 'ao' : 'do'} saldo</button><button class="btn sm" type="button" data-a="delLancS" data-id="${el.dataset.id}" data-s="0">Excluir sem mexer no saldo</button></div></div>`; return; } el.textContent = 'Toque de novo para excluir'; return; }
+  try { await del(COLS.lanc, el.dataset.id); toast('Lançamento excluído'); closeSheet(); } catch (_) {} };
+A.delLancS = async el => { const l = S.lanc.find(x => x.id === el.dataset.id), ds = el.dataset.s === '1' ? saldoDelta([l], []) : []; el.disabled = true;
+  try { await del(COLS.lanc, el.dataset.id); for (const x of ds) await ajustarSaldo(x.id, x.v); } catch (_) { el.disabled = false; return; }
+  toast(ds.length ? `Excluído. ${ds[0].v > 0 ? `${brl(ds[0].v)} voltou para o saldo` : `${brl(-ds[0].v)} saiu do saldo`}: na conta hoje ${brl(saldoHoje())}` : 'Lançamento excluído', 6000); closeSheet(); };
+A.delGrupo = async el => { if (el.dataset.ok !== '1') { el.dataset.ok = '1'; el.textContent = 'Confirmar: excluir todas'; return; } const g = S.lanc.filter(l => l.grupo === el.dataset.g), ds = saldoDelta(g, []); try { for (const l of g) await del(COLS.lanc, l.id); toast(`${g.length} parcelas excluídas`); closeSheet(); saldoPerg(ds); } catch (_) {} };
 
 // pagar contas fixas / empréstimos
 function lancDePendente(kind, ref, m, valor, data) {

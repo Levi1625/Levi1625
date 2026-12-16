@@ -1324,6 +1324,43 @@ async function planejamento(b) {
   ok(await p.evaluate(c => !(c in (window.__T.S.cfg.orc || {})), c), '"usar a média" volta a categoria para a média');
   ok(!erros.length, 'sem erro na página: ' + erros.join(' | ')); await p.close();
 }
+async function saldoApagar(b) {
+  const {p, erros} = await abrir(b, '2026-11-22');
+  // conferiu o saldo hoje; um Pix de antes já estava dentro dele
+  await p.evaluate(async () => { const T = window.__T; await T.criarLanc({tipo:'despesa', valor:40, desc:'Pix Antes Conferir', cat:'Lazer', data:'2026-11-20', meio:'pix', nparc:1}); await T.criarLanc({tipo:'despesa', valor:60, desc:'Pix Errado Antes', cat:'Lazer', data:'2026-11-19', meio:'pix', nparc:1}); await T.criarLanc({tipo:'despesa', valor:25, desc:'Pix Corrigir Antes', cat:'Lazer', data:'2026-11-18', meio:'pix', nparc:1});
+    await new Promise(r => setTimeout(r, 400)); await T.saveCfg({saldo:{v:1000, d:'2026-11-22', em:new Date(Date.now() - 1000).toISOString()}}); await new Promise(r => setTimeout(r, 400)); await T.criarLanc({tipo:'despesa', valor:30, desc:'Pix Depois Conferir', cat:'Lazer', data:'2026-11-22', meio:'pix', nparc:1}); });
+  await p.waitForTimeout(800);
+  const sal = () => p.evaluate(() => window.__T.saldoHoje());
+  const s0 = await sal(); ok(Math.abs(s0 - 970) < .01, `saldo = conferido 1.000 − Pix de depois 30 (${s0})`);
+  const abre = async d => { await p.evaluate(d => { const l = window.__T.S.lanc.find(x => x.desc === d); const b = document.createElement('button'); b.dataset.a = 'editLanc'; b.dataset.id = l.id; document.body.appendChild(b); b.click(); b.remove(); }, d); await p.waitForTimeout(300); };
+  // 1) apagar um de depois do saldo: volta sozinho, sem perguntar
+  await abre('Pix Depois Conferir'); await p.click('[data-a=delLanc]'); await p.waitForTimeout(150);
+  ok(!(await p.$('[data-a=delLancS]')), 'lançamento de depois do saldo conferido: só pede para tocar de novo');
+  await p.click('[data-a=delLanc]'); await p.waitForTimeout(800); const s1 = await sal();
+  ok(Math.abs(s1 - 1000) < .01, `apagou o de depois: o valor volta para o saldo sozinho (${s0} → ${s1})`);
+  // 2) apagar um de antes: pergunta; "devolver" volta o valor
+  await abre('Pix Antes Conferir'); await p.click('[data-a=delLanc]'); await p.waitForTimeout(200);
+  const perg = await p.evaluate(() => document.querySelector('#sheet').innerText);
+  ok(/já estava dentro do saldo/.test(perg) && /Excluir e devolver R\$\s*40,00 ao saldo/.test(perg) && /Excluir sem mexer no saldo/.test(perg), 'lançamento de antes do saldo conferido: pergunta se o dinheiro volta para a conta');
+  await p.click('[data-a=delLancS][data-s="1"]'); await p.waitForTimeout(900); const s2 = await sal();
+  ok(Math.abs(s2 - 1040) < .01 && !(await p.evaluate(() => window.__T.S.lanc.some(l => l.desc === 'Pix Antes Conferir'))), `"Excluir e devolver": some dos lançamentos e o saldo sobe 40 (${s1} → ${s2}); a Hoje, o Mês e o Ano usam esse mesmo saldo`);
+  // 3) "sem mexer no saldo" (estava duplicado)
+  await abre('Pix Errado Antes'); await p.click('[data-a=delLanc]'); await p.waitForTimeout(200); await p.click('[data-a=delLancS][data-s="0"]'); await p.waitForTimeout(900);
+  ok(Math.abs(await sal() - s2) < .01, '"Excluir sem mexer no saldo": o saldo do banco fica como estava');
+  // 4) corrigir o valor de um de antes: pergunta a diferença
+  await abre('Pix Corrigir Antes'); await p.evaluate(() => { const f = document.querySelector('form[data-f=lanc]'); f.valor.value = '15'; f.requestSubmit(); }); await p.waitForTimeout(900);
+  const q = await p.evaluate(() => document.querySelector('#sheet').innerText);
+  ok(/O saldo da conta muda/.test(q) && /Devolver R\$\s*10,00 ao saldo/.test(q), 'mudou o valor de um lançamento de antes do saldo: pergunta se a diferença volta');
+  await p.click('[data-a=saldoAj]'); await p.waitForTimeout(900);
+  ok(Math.abs(await sal() - (s2 + 10)) < .01, `"Devolver R$ 10": o saldo sobe 10 (${await sal()})`);
+  // 5) pelo chat: "apaga o último" de um gasto de antes oferece devolver
+  await p.evaluate(async () => { const T = window.__T; await T.criarLanc({tipo:'despesa', valor:12, desc:'Pix Chat Antes', cat:'Lazer', data:'2026-11-21', meio:'pix', nparc:1}); });
+  await p.waitForTimeout(500);
+  await p.evaluate(async () => { const T = window.__T, l = T.S.lanc.find(x => x.desc === 'Pix Chat Antes'); await T.put(T.COLS.lanc, l.id, {...l, criado:'2026-11-21T10:00:00.000Z'}); }); await p.waitForTimeout(600);
+  const r = await p.evaluate(async () => { const T = window.__T; T.abrirLancarChat && T.abrirLancarChat(); await new Promise(r => setTimeout(r, 300)); await T.enviarChat('apaga o último'); await new Promise(r => setTimeout(r, 1200)); return [...document.querySelectorAll('.bub.ai')].pop().innerText; });
+  ok(/Devolver R\$\s*[\d.,]+ ao saldo/.test(r) && /já estava dentro do saldo/.test(r), `"apaga o último" no chat: oferece devolver ao saldo (${r.replace(/\n/g, ' ').slice(0, 160)})`);
+  ok(!erros.length, 'sem erro na página: ' + erros.join(' | ')); await p.close();
+}
 async function lancExtras(b) {
   const {p, erros} = await abrir(b, '2026-12-08');
   const grava = (id, d) => p.evaluate(async ([id, d]) => { const db = await window.claude.use('db'); await db.collection('lanc').doc(id).set(d); await new Promise(r => setTimeout(r, 900)); await window.__T.processarCapturas(); await new Promise(r => setTimeout(r, 600)); }, [id, d]);
@@ -1572,6 +1609,7 @@ async function telas(b) {
     secao('Contas fixas perguntam se já saíram'); await fixoPergunta(b);
     secao('Extrato da semana (Pix não avisa)'); await extratoSemana(b);
     secao('Planejamento por categoria'); await planejamento(b);
+    secao('Apagar ou mudar lançamento de antes do saldo conferido'); await saldoApagar(b);
     secao('Mais de um controle no mesmo e-mail'); await controles(b);
     secao('Controle de cliente e aviso de mês apertado'); await controleCliente(b);
     secao('Telas'); await telas(b);
