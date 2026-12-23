@@ -1126,9 +1126,41 @@ async function repetidosRitmo(b) {
   ok(await p.evaluate(() => { const T = window.__T; return T.ritmoDia(400, 700, '2026-12') === 15 && T.ritmoDia(100, 700, '2026-12') === null && T.ritmoDia(800, 700, '2026-12') === null; }), 'no ritmo de agora: R$ 400 em 8 dias passa de R$ 700 no dia 15; devagar ou já passou não avisa');
   ok(!erros.length, 'sem erro na página: ' + erros.join(' | ')); await p.close();
 }
+async function visualDoBolso(b) {
+  const p = await b.newPage({viewport:{width:390, height:844}}); const erros = []; p.on('pageerror', e => erros.push(e.message));
+  await p.addInitScript(() => { localStorage.setItem('bolso:layoutNovo', '1'); localStorage.setItem('bolso:anim', '0'); });
+  await p.clock.setFixedTime(new Date('2026-12-08T10:00:00')); await p.goto(ARQ); await p.waitForTimeout(6000);
+  const num = t => { const x = String(t || '').match(/([-−–]?)\s*R\$\s*([-−–]?)\s*([\d.]+)/); return x ? (x[1] || x[2] ? -1 : 1) * +x[3].replace(/\./g, '') : null; };
+  ok(await p.evaluate(() => document.body.classList.contains('vbolso') && !!document.querySelector('.bolso-p')), 'layout novo abre com o visual do bolso');
+  ok(num(await p.evaluate(() => document.querySelector('.topo [data-cnt=pode]').textContent)) === await p.evaluate(() => Math.round(window.__T.podeGastar().total)), 'o número grande é o pode gastar');
+  const contas = await p.evaluate(() => { const T = window.__T, ruins = []; T.fluxo().forEach(x => { const L = T.linhasDoMes(x.m), s = L.slice(0, -1).reduce((a, r) => a + r.v, 0); if (Math.abs(s - x.livre) > 0.05 || Math.abs(L[L.length - 1].v - x.livre) > 0.05 || L.some(r => r.t === 'Outros')) ruins.push(x.m);
+    L.forEach(r => { if (r.its && r.its.length && Math.abs(r.its.reduce((a, i) => a + i.v, 0) - r.v) > 1.01) ruins.push(x.m + ' ' + r.t); }); }); return {n:T.fluxo().length, ruins}; });
+  ok(contas.n >= 12 && !contas.ruins.length, `a conta de cada mês soma até o fim do mês da projeção, nos ${contas.n} meses ${contas.ruins.join()}`);
+  // cada cartão do bolso mostra a conta dele, e as linhas inteiras na tela fecham com o total
+  for (const k of ['cx', 'cc', 'va', 'ct']) { const c = p.locator(`.ctz[data-k=${k}]`); if (!await c.count()) continue; await c.click({position:{x:60, y:12}}); await p.waitForTimeout(250);
+    const v = await p.evaluate(() => [...document.querySelectorAll('#bolsoConta .conta-l, #bolsoConta [data-k]')].map(e => +e.dataset.k).filter(x => !isNaN(x)));
+    ok(v.length > 1 && v.slice(0, -1).reduce((a, x) => a + x, 0) === v[v.length - 1], `bolso, cartão ${k}: as linhas somam o total (${v.join(' ')})`); }
+  // comida zerada só neste mês: a Hoje não pode mostrar comida pela média (a projeção já contava zero)
+  await p.evaluate(async () => { const T = window.__T; await T.saveCfg({orcMes:{'2026-12':{'Mercado':0, 'Restaurantes e lanches':0, 'Delivery':0}}}); }); await p.waitForTimeout(400);
+  ok(await p.evaluate(() => { const T = window.__T; return T.comidaMes('2026-12').falta === 0 && T.fluxo()[0].vaS < 0.5; }), 'comida zerada só em dezembro: Hoje e projeção contam zero');
+  await p.evaluate(async () => { const T = window.__T; await T.saveCfg({orcMes:{}}); }); await p.waitForTimeout(400);
+  // mercado da viagem não gasta o previsto da comida de casa
+  const vg = await p.evaluate(async () => { const T = window.__T, o = T.S.objs[0], a = T.fluxo()[0].vaS, c = T.comidaMes('2026-12').falta; await T.criarLanc({tipo:'despesa', valor:80, desc:'Mercado da viagem', cat:'Mercado', data:'2026-12-08', meio:'pix', nparc:1, objId:o.id}); await new Promise(r => setTimeout(r, 400)); return [a, T.fluxo()[0].vaS, c, T.comidaMes('2026-12').falta]; });
+  ok(Math.abs(vg[0] - vg[1]) < 0.05 && Math.abs(vg[2] - vg[3]) < 0.05, `mercado da viagem não diminui a comida de casa prevista (${vg.join(' ')})`);
+  for (const [h, sel] of [['#contas', '#contaMes'], ['#planos', '#anoConta']]) { await p.evaluate(x => { location.hash = x; }, h); await p.waitForTimeout(500); ok(await p.locator(sel).count() === 1, `${h}: mostra a conta em linhas`); }
+  await p.locator('.anoz button').nth(2).click(); await p.waitForTimeout(300);
+  ok(num(await p.evaluate(() => document.querySelector('.topo .pode, .topo .num').textContent)) === await p.evaluate(() => Math.round(window.__T.fluxo()[2].livre)), 'Ano: tocar num mês mostra com quanto ele termina');
+  await p.evaluate(() => { location.hash = '#contas'; }); await p.waitForTimeout(500);
+  const abas = await p.locator('.abaz button').count(); let largo = [];
+  for (let i = 0; i < abas; i++) { await p.locator('.abaz button').nth(i).click(); await p.waitForTimeout(300); if (await p.evaluate(() => document.documentElement.scrollWidth > innerWidth + 1)) largo.push(i); if (i === 1) { await p.locator('.cd[data-d="10"]').click(); await p.waitForTimeout(250); ok(/10/.test(await p.locator('#calDiaDet').innerText()), 'calendário: tocar no dia mostra o que entra e sai'); } }
+  ok(abas === 4 && !largo.length, 'Mês: Contas, Calendário, Gastos e Cartões abrem sem passar da largura');
+  await p.evaluate(() => { window.__T.A.visualBolso(); location.hash = '#inicio'; }); await p.waitForTimeout(500);
+  ok(await p.evaluate(() => !document.body.classList.contains('vbolso') && !document.querySelector('.bolso-p') && document.body.classList.contains('novo')), 'a chave volta ao visual anterior');
+  ok(!erros.length, 'visual do bolso: sem erro na página ' + erros.join(' | ')); await p.close();
+}
 async function animacoes(b) {
   const p = await b.newPage({viewport:{width:390, height:844}}); const erros = []; p.on('pageerror', e => erros.push(e.message));
-  await p.addInitScript(() => { localStorage.setItem('bolso:layoutNovo', '1'); });
+  await p.addInitScript(() => { localStorage.setItem('bolso:layoutNovo', '1'); localStorage.setItem('bolso:visual', '0'); });
   await p.clock.setFixedTime(new Date('2026-12-08T10:00:00')); await p.goto(ARQ); await p.waitForTimeout(6000);
   ok(await p.evaluate(() => document.body.classList.contains('anim')), 'layout novo: animações ligadas');
   await p.evaluate(() => { location.hash = '#contas'; }); await p.waitForTimeout(500);
@@ -1151,7 +1183,7 @@ async function animacoes(b) {
 }
 async function destaques(b) {
   const p = await b.newPage({viewport:{width:390, height:844}}); const erros = []; p.on('pageerror', e => erros.push(e.message));
-  await p.addInitScript(() => { localStorage.setItem('bolso:layoutNovo', '1'); });
+  await p.addInitScript(() => { localStorage.setItem('bolso:layoutNovo', '1'); localStorage.setItem('bolso:visual', '0'); });
   await p.clock.setFixedTime(new Date('2026-12-08T10:00:00')); await p.goto(ARQ); await p.waitForTimeout(6000);
   const pm = await p.evaluate(() => { const T = window.__T, s = document.querySelector('#projMeses'); if (!s) return null; return [...s.querySelectorAll('.pm')].map(b => { const m = b.dataset.m, f = T.fluxo().find(x => x.m === m), fim = +b.querySelector('b').textContent.replace(/[^\d,-]/g, '').replace(',', '.'); return {m, ok:!!f && Math.abs(fim - Math.round(f.livre)) <= 1}; }); });
   ok(pm && pm.length >= 3 && pm.every(x => x.ok), 'Hoje: como cada mês termina, o mesmo número da tela Ano (conta + caixinha)');
@@ -1170,7 +1202,7 @@ async function destaques(b) {
 }
 async function telasNovas(b) {
   const p = await b.newPage({viewport:{width:390, height:844}}); const erros = []; p.on('pageerror', e => erros.push(e.message));
-  await p.addInitScript(() => { localStorage.setItem('bolso:layoutNovo', '1'); });
+  await p.addInitScript(() => { localStorage.setItem('bolso:layoutNovo', '1'); localStorage.setItem('bolso:visual', '0'); });
   await p.clock.setFixedTime(new Date('2026-12-08T10:00:00')); await p.goto(ARQ); await p.waitForTimeout(6000);
   const grava = (id, d) => p.evaluate(async ([id, d]) => { const db = await window.claude.use('db'); await db.collection('lanc').doc(id).set(d); await new Promise(r => setTimeout(r, 900)); await window.__T.processarCapturas(); await new Promise(r => setTimeout(r, 700)); }, [id, d]);
   const cap = (data, em) => ({tipo:'despesa', valor:100, desc:'Pix Vivo Fibra', data, mes:data.slice(0, 7), meio:'pix', nparc:1, revisar:true, cap:{app:'Nubank', titulo:'Pix enviado', texto:'', banco:'nubank', final:'', em}, criado:em});
@@ -1215,7 +1247,7 @@ async function telasNovas(b) {
 }
 async function parte3(b) {
   const p = await b.newPage({viewport:{width:390, height:844}}); const erros = []; p.on('pageerror', e => erros.push(e.message));
-  await p.addInitScript(() => { localStorage.setItem('bolso:layoutNovo', '1'); });
+  await p.addInitScript(() => { localStorage.setItem('bolso:layoutNovo', '1'); localStorage.setItem('bolso:visual', '0'); });
   await p.clock.setFixedTime(new Date('2026-12-08T10:00:00')); await p.goto(ARQ); await p.waitForTimeout(6000);
   const h = await p.evaluate(() => ({dentro:!!document.querySelector('.hz .saldos'), fora:!!document.querySelector('#seusSaldos .saldos'), posso:!!document.querySelector('.hz [data-a=posso]'), pode:!!document.querySelector('.hz [data-cnt=pode]')}));
   ok(!h.dentro && h.fora && h.posso && h.pode, 'Hoje: o cartão grande fica só com o pode gastar, o vale e o Posso comprar; os saldos vão para "Seus saldos"');
@@ -1420,7 +1452,7 @@ async function layoutNovo2(b) {
   ok(/transfer/.test(L({app:'Nubank', titulo:'Transferência enviada', texto:'Você transferiu R$ 500,00 para você mesmo no Banco Inter.'}).ignorar || ''), 'notificação de Pix para você mesmo não vira gasto');
   ok(L({app:'Nubank', titulo:'Pix recebido', texto:'Você recebeu um Pix de R$ 80,10 de Fulana de Tal para sua conta.'}).tipo === 'receita', 'Pix recebido de outra pessoa continua entrada');
   const {p, erros} = await abrir(b, '2026-12-08');
-  await p.evaluate(() => { localStorage.setItem('bolso:layoutNovo', '1'); window.__T.render(); }); await p.waitForTimeout(400);
+  await p.evaluate(() => { localStorage.setItem('bolso:layoutNovo', '1'); localStorage.setItem('bolso:visual', '0'); window.__T.render(); }); await p.waitForTimeout(400);
   ok(!(await p.$('.hz [data-a=falarLancar]')), 'Hoje: sem botão Falar no topo (o microfone fica no Lançar)');
   ok(!!(await p.$('#waFloat')), 'botão do WhatsApp flutuando aparece com o layout novo');
   await p.click('#waFloat'); await p.waitForTimeout(400);
@@ -1459,7 +1491,7 @@ async function layoutNovo2(b) {
 async function possoComprar(b) {
   const {p, erros} = await abrir(b, '2026-12-08');
   ok(!(await p.$('.saldos')), 'layout novo desligado: a tela Hoje fica como antes');
-  await p.evaluate(() => { localStorage.setItem('bolso:layoutNovo', '1'); window.__T.render(); }); await p.waitForTimeout(500);
+  await p.evaluate(() => { localStorage.setItem('bolso:layoutNovo', '1'); localStorage.setItem('bolso:visual', '0'); window.__T.render(); }); await p.waitForTimeout(500);
   const sal = await p.evaluate(() => { const c = window.__T.podeGastar().cx; return {txt: document.querySelector('.saldos').innerText, fim: c.fim}; });
   ok(sal.txt.includes('Fica no fim do mês') && sal.txt.replace(/\s/g, '').includes(('R$' + Math.round(sal.fim).toLocaleString('pt-BR')).replace(/\s/g, '')), `layout novo: os saldos fecham no mesmo "fica no fim do mês" do app (${Math.round(sal.fim)})`);
   const n0 = await p.evaluate(() => window.__T.S.lanc.length), a = await p.evaluate(() => window.__T.podeGastar().total);
@@ -1646,6 +1678,7 @@ async function auditoriaDez(b) {
     secao('Layout novo: topo, próximos pagamentos, desafios, ficha do cartão'); await parte3(b);
     secao('Contas fixas perguntam se já saíram'); await fixoPergunta(b);
     secao('Extrato da semana (Pix não avisa)'); await extratoSemana(b);
+    secao('Visual do bolso'); await visualDoBolso(b);
     secao('Planejamento por categoria'); await planejamento(b);
     secao('Apagar ou mudar lançamento de antes do saldo conferido'); await saldoApagar(b);
     secao('Auditoria de dezembro: fatura adiantada, viagem no cartão, parcelas, em dobro'); await auditoriaDez(b);
