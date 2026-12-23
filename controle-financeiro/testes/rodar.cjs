@@ -86,7 +86,7 @@ async function agendado(b) {
   ok(Math.abs(d.nov - a.nov + 300) < 0.6 && Math.abs(d.jan - a.jan + 2800) < 0.6, `cada um entra no mês da data (nov ${Math.round(d.nov - a.nov)}, jan acumulado ${Math.round(d.jan - a.jan)})`);
   ok(Math.abs(d.fimJan - d.contaFimJan) < 2, 'Contas de janeiro fecha igual à projeção');
   await ir(p, '#contas'); ok(/28 NOV[\s\S]{0,200}Conserto do portão[\s\S]{0,40}agendado/i.test(await texto(p)), 'Contas de novembro: conserto no dia 28, "agendado"');
-  await ir(p, '#inicio'); { const t = await texto(p); ok(/Próxima entrada: /.test(t) && /Próxima conta: /.test(t), 'Hoje › Próximos dias mostra a próxima entrada e a próxima conta (o calendário inteiro fica em Mês)'); }
+  await ir(p, '#inicio'); { const t = await p.evaluate(() => (document.querySelector('#proximos') || {}).innerText || ''); ok(/Entra/.test(t) && /A pagar/.test(t), 'Hoje › Próximos pagamentos mostra o que entra e o que há para pagar (o calendário inteiro fica em Mês)'); }
   await p.clock.setFixedTime(new Date('2027-01-31T10:00:00')); const z = await p.evaluate(() => { window.__T.render(); return window.__T.saldoHoje(); });
   ok(Math.abs(d.conta - z - 2800) < 0.6, `quando a data chega, sai da conta (${Math.round(d.conta - z)})`);
   ok(!erros.length, `agendado: sem erro na página${erros.length ? ' → ' + erros[0] : ''}`); await p.close();
@@ -171,8 +171,8 @@ async function hojeClara(b) {
   const {p, erros} = await abrir(b, '2026-11-22'); await ir(p, '#inicio');
   const le = () => p.evaluate(() => { const T = window.__T; T.render(); const sec = document.getElementById('faltaGastar'), DD = T.diaDiaBase(), g = T.podeGastar();
     const rows = sec ? [...sec.querySelectorAll('.lw')].map(w => ({g:w.dataset.g, t:w.querySelector('.t1').textContent, s:w.querySelector('.t2').textContent, v:+w.querySelector('.am').textContent.replace(/\D/g, ''), manter:!!w.querySelector('[data-a="projManter"]')})) : [];
-    const n2 = [...document.querySelectorAll('.hz .num2 b')].map(b => getComputedStyle(b).fontSize);
-    return {dd:rows.filter(r => r.g === 'dia'), com:rows.filter(r => r.g === 'com'), rows, txt:sec ? sec.innerText : '', hero:(document.querySelector('.hz') || {}).innerText || '', main:document.querySelector('main').innerText, n2,
+    const n2 = ['.topo [data-cnt=pode]', '.ctz[data-k=va]'].map(q => (document.querySelector(q) || {}).innerText || '');
+    return {dd:rows.filter(r => r.g === 'dia'), com:rows.filter(r => r.g === 'com'), rows, txt:sec ? sec.innerText : '', hero:(document.querySelector('.topo') || {}).innerText || '', main:document.querySelector('main').innerText, n2,
       total:g.total, porDia:g.porDia, dias:g.dias, livre:g.livre, pior:g.pior, lim:g.limCaixa, pdc:g.porDiaCaixa, livre1:g.pj.livre1, DD, CM:T.comidaMes(T.ymNow()), aj:T.ajusteMes(T.ymNow()),
       nAv:document.querySelectorAll('#aviso1 .av1').length, mais:!!document.querySelector('[data-a="avisosTodos"]'), av:T.avisosHoje(T.ymNow()).map(a => ({h:a.h, ap:!!a.ap})), ap:T.proxAperto()}; });
   const soma = a => a.reduce((t, x) => t + x.v, 0), gasta = (o, data) => p.evaluate(async ([o, data]) => { const T = window.__T; await T.criarLanc({tipo:'despesa', data:data || T.hoje(), meio:'pix', nparc:1, ...o}); }, [o, data || null]);
@@ -183,7 +183,7 @@ async function hojeClara(b) {
   ok(soma(a.dd) === Math.round(a.total), `os valores da lista somam o pode gastar (${soma(a.dd)} × ${Math.round(a.total)})`);
   ok(soma(a.com) === Math.round(a.CM.falta) && a.com.length === a.CM.lista.length, `a comida da lista soma o "Comida à parte" (${soma(a.com)} × ${Math.round(a.CM.falta)})`);
   ok(/Pode gastar até/.test(a.hero) && !/Segure/.test(a.hero), 'o topo mostra o pode gastar como número grande');
-  ok(a.n2.length === 2 && a.n2[0] === a.n2[1] && /Pode gastar até[\s\S]*Vale \(comida\)/.test(a.hero) && !/tirando tudo|Comprometido/.test(a.hero), `a decisão de agora: pode gastar (salário) e vale (comida), do mesmo tamanho (${a.n2.join(' × ')})`);
+  ok(a.n2.every(t => /R\$/.test(t)) && /Vale\s*comida/.test(a.n2[1]) && !/tirando tudo|Comprometido/.test(a.hero), `a decisão de agora: pode gastar (salário) no número grande e vale (comida) no bolso (${a.n2.join(' × ').replace(/\s+/g, ' ')})`);
   await ir(p, '#planos'); const ano = await p.evaluate(() => document.querySelector('main').innerText); await ir(p, '#inicio');
   ok(a.livre >= 0 ? new RegExp(`O que segura ${a.pior.slice(5) === '11' ? 'nov' : '[a-z]{3}'}\\/\\d\\d\\s*R\\$\\s*[\\d.]+`).test(ano) && /O mês mais justo é (este \()?[a-z]{3}\/\d\d/.test(ano) : /Falta tirando tudo/.test(ano), `a sobra tem o nome do mês, na tela Ano (${(ano.match(/O que segura[^\n]*\n[^\n]*/) || [''])[0].replace(/\n/g, ' ')})`);
   // quem passou vem primeiro e o resto cobre proporcional ao que faltava em cada uma
@@ -218,7 +218,7 @@ async function hojeClara(b) {
   ok(soma(c.com) === Math.round(c.CM.falta), 'a comida da lista ainda soma o total de comida');
   await cfg({saldoVA:{v:5, d:'2026-11-22', em:new Date('2026-11-22T12:00:00').toISOString()}}); await p.waitForTimeout(250);
   const v = await le();
-  ok(/comida agora sai da conta e come o salário até o dia 26/.test(v.hero) && /o vale acabou: sai da conta até o dia 26/.test(v.txt) && v.com.every(r => /sai da conta/.test(r.s)), 'com o vale vazio, o número do vale avisa e a comida da lista vem com "sai da conta"');
+  ok(/O vale acabou: comida agora sai da conta e come o salário até o dia 26, quando caem R\$/.test(v.hero) && !/O vale acabou/.test(a.hero) && /o vale acabou: sai da conta até o dia 26/.test(v.txt) && v.com.every(r => /sai da conta/.test(r.s)), 'com o vale vazio, o topo avisa (e só com ele vazio) e a comida da lista vem com "sai da conta"');
   // a conta até o dinheiro cair: vira frase, não muda o número
   await cfg({saldo:{...(await p.evaluate(() => window.__T.S.cfg.saldo)), v:(await p.evaluate(() => window.__T.S.cfg.saldo.v)) - (v.livre1 - 60)}}); await p.waitForTimeout(250);
   const l = await le();
@@ -255,22 +255,25 @@ async function contasPlanos(b) {
   // imposto que aparece todo mês na média (ex.: IPVA parcelado): não pode entrar no "Previsto no dia a dia"
   await p.evaluate(async () => { const T = window.__T; for (const m of ['2026-07', '2026-08', '2026-09', '2026-10']) await T.criarLanc({tipo:'despesa', valor:60, desc:'IPVA parcela', cat:'Impostos & taxas', data:m + '-10', meio:'pix', nparc:1}); });
   await p.waitForTimeout(300); await ir(p, '#contas');
-  const c = await p.evaluate(() => { const T = window.__T, txt = document.querySelector('main').innerText, r3 = [...document.querySelectorAll('.res3 .r3')].map(e => e.innerText.replace(/\s+/g, ' ')), g = T.podeGastar();
+  const lerMes = () => p.evaluate(() => { const T = window.__T, txt = document.querySelector('main').textContent, top = document.querySelector('.topo').innerText.replace(/\s+/g, ' '), nao = (document.querySelector('#contaMes') || {textContent:''}).textContent.replace(/\s+/g, ' '), g = T.podeGastar();
     const cort = [...document.querySelectorAll('#cortar .li')].map(e => ({g:e.dataset.g, t:e.querySelector('.t1').textContent, s:e.querySelector('.t2').textContent, v:+e.querySelector('.am').textContent.replace(/\D/g, '')}));
-    const main = document.querySelector('main'); return {txt, r3, cort, nao:(document.getElementById('naoCortar') || {}).innerText || '', h2:(document.querySelector('#cortar h2') || {}).textContent || '', pode:Math.round(g.total), com:Math.round(g.CM.falta), larg:main.scrollWidth - main.clientWidth}; });
-  const rec = c.r3.find(x => /^Falta receber/.test(x)) || '', nums = (rec.match(/R\$\s*[\d.]+/g) || []).map(x => +x.replace(/\D/g, ''));
-  ok(/^Falta receber na conta R\$\s*3\.000 e mais R\$\s*1\.800 no vale \(só para comida\)/.test(rec) && nums.length === 2, `"Falta receber" mostra grande só o que cai na conta; o vale vem à parte (${rec})`);
-  ok(c.r3.length === 3 && c.larg <= 1, 'o resumo do Mês fica em linhas e nada passa da largura do celular');
+    const main = document.querySelector('main'); const R = {txt, top, cort, nao, h2:(document.querySelector('#cortar h2') || {}).textContent || '', pode:Math.round(g.total), com:Math.round(g.CM.falta), larg:document.documentElement.scrollWidth - innerWidth}; return R; });
+  const c = await lerMes();
+  await p.evaluate(() => { window.__T.S.contasAba = 'gastos'; window.__T.render(); }); await p.waitForTimeout(300);
+  { const g = await lerMes(); c.cort = g.cort; c.larg = Math.max(c.larg, g.larg); }
+  await p.evaluate(() => { window.__T.S.contasAba = 'contas'; window.__T.render(); }); await p.waitForTimeout(300);
+  ok(/A receber R\$\s*3\.000/.test(c.top) && /Ainda cai no vale, só para comida\s*R\$\s*1\.800/.test(c.nao), `"A receber" mostra só o que cai na conta; o vale vem à parte (${c.top.slice(-110)})`);
+  ok(/A pagar/.test(c.top) && /Fecha com/.test(c.top) && c.larg <= 1, 'o resumo do Mês fica no topo e nada passa da largura do celular');
   const dia = c.cort.filter(x => x.g === 'dia'), com = c.cort.filter(x => x.g === 'com'), soma = dia.reduce((t, x) => t + x.v, 0);
-  ok(/Não dá para cortar/.test(c.nao) && /Aluguel|Financiamento|Energia|Academia/.test(c.nao), `Mês › "Não dá para cortar" lista o que o salário já deve`);
+  ok(/Contas que faltam/.test(c.nao) && /Aluguel|Financiamento|Energia|Academia/.test(c.nao), `Mês › a conta do mês lista o que o salário já deve`);
   ok(soma === c.pode && c.cort.every(x => /já foi R\$\s*[\d.]+ · previsto R\$\s*[\d.]+/.test(x.s)), `Mês › "Dá para cortar": o dia a dia soma o pode gastar e cada linha mostra já foi × previsto (${soma} × ${c.pode})`);
-  ok(!c.cort.some(x => /Impostos/.test(x.t)) && /Impostos/.test(c.nao), 'imposto da média fica em "Não dá para cortar", fora do dia a dia');
+  ok(!c.cort.some(x => /Impostos/.test(x.t)) && /Impostos/.test(c.nao), 'imposto da média fica na conta do mês, fora do dia a dia que dá para cortar');
   ok(com.length > 0 && com.reduce((t, x) => t + x.v, 0) === c.com, 'a comida está em "Dá para cortar", com a sua etiqueta');
   ok(/O "conta ≈" de cada dia vale se o dia a dia que falta sair aos poucos/.test(c.txt), 'Mês diz a hipótese dos saldos de cada dia');
   await ir(p, '#planos');
-  const pl = await p.evaluate(() => { const main = document.querySelector('main'), T = window.__T; return {txt:main.innerText, larg:main.scrollWidth - main.clientWidth, rola:!!document.querySelector('.pl-rola'),
+  const pl = await p.evaluate(() => { const main = document.querySelector('main'), T = window.__T; return {txt:main.innerText, larg:document.documentElement.scrollWidth - innerWidth, min:document.querySelectorAll('.anoz .min').length, txtB:[...document.querySelectorAll('.anoz .num')].map(e => e.textContent).join(' '), vals:T.fluxo().map((x, i) => { const t = (document.querySelectorAll('.anoz .num')[i] || {}).textContent || 'x', v = +t.replace('−', '-').replace('k', '').replace(',', '.') * (/k/.test(t) ? 1000 : 1); return Math.abs(v - x.livre) <= (/k/.test(t) ? (/,/.test(t) ? 51 : 501) : 1); }),
     planos:[...document.querySelectorAll('.plano')].map(e => ({t:e.innerText.replace(/\s+/g, ' '), barras:e.querySelectorAll('.pbar span').length})), prev:T.S.objs.filter(o => o.status !== 'concluido').map(o => (o.itens || []).reduce((t, i) => t + (+i.prev || 0), 0))}; });
-  ok(!/R\$ mil|2,5 = R\$/.test(pl.txt) && /R\$\s*[\d.]+\s*\n?\s*nov\/26/.test(pl.txt) && pl.rola && pl.larg <= 1 && /▼/.test(pl.txt), 'Ano: o fim de cada mês em reais, o mais justo marcado, rolando para o lado sem estourar a tela');
+  ok(pl.vals.length >= 12 && pl.vals.every(Boolean) && pl.larg <= 1 && pl.min === 1, `Ano: cada barra com o valor do fim do mês, o mais justo marcado, sem estourar a tela (${pl.txtB})`);
   ok(pl.planos.length > 0 && pl.planos.every(x => { const v = ['já pago', 'guardado', 'falta'].map(k => +((x.t.match(new RegExp(k + ' R\\$\\s*([\\d.]+)')) || [])[1] || 'NaN').replace(/\./g, '')), tot = +((x.t.match(/· R\$\s*([\d.]+)/) || [])[1] || 'NaN').replace(/\./g, ''); return x.barras === 2 && v.every(n => !isNaN(n)) && v[0] + v[1] + v[2] === tot; }), `cada plano numa barra só: já pago + guardado + falta = total (${pl.planos.map(x => x.t.slice(0, 60)).join(' | ')})`);
   ok(!erros.length, `Contas e Planos: sem erro na página${erros.length ? ' → ' + erros[0] : ''}`); await p.close();
 }
@@ -394,12 +397,12 @@ async function comecarZero(b) {
   ok(r.teto === 1900 && r.pct.Lazer === 300 && r.dez.Transporte === 600 && r.dez.Lazer === 300 && r.dez.Compras === 400 && r.dez.Outros === 200, `o teto vira a soma (1.900) e a divisão vale nos meses à frente (dez: ${Object.entries(r.dez).map(([k, v]) => `${k} ${v}`).join(', ')})`);
   ok(Math.abs(r.pode - 1900) < 0.6 && /Pronto! Você pode gastar R\$\s*1\.900/.test(r.txt) && /mercado 80/.test(r.txt), `no fim mostra quanto pode gastar e o próximo passo (${(r.txt.match(/Pronto![^\n]*/) || [''])[0]})`);
   await p.evaluate(() => { document.querySelector('[data-a="closeSheet"], .sh-x') && document.querySelector('[data-a="closeSheet"], .sh-x').click(); }); await p.waitForTimeout(300); await ir(p, '#inicio');
-  const hz = await p.evaluate(() => ({top:(document.querySelector('.hz') || {}).innerText || '', lista:window.__T.diaDiaBase().lista.map(x => `${x.c} ${Math.round(x.proj)}`)}));
-  ok(/Pode gastar até[\s\S]*R\$\s*1\.900[\s\S]*Vale \(comida\)/.test(hz.top) && hz.lista.includes('Transporte 600') && hz.lista.includes('Lazer 300'), `depois de responder, o topo mostra o pode gastar e o vale, e a lista já vem por categoria (${hz.lista.join(', ')})`);
+  const hz = await p.evaluate(() => ({top:(document.querySelector('.topo') || {}).innerText || '', lista:window.__T.diaDiaBase().lista.map(x => `${x.c} ${Math.round(x.proj)}`)}));
+  ok(/Pode gastar até[\s\S]*R\$\s*1\.900[\s\S]*Vale\s*comida/.test(hz.top) && hz.lista.includes('Transporte 600') && hz.lista.includes('Lazer 300'), `depois de responder, o topo mostra o pode gastar e o vale, e a lista já vem por categoria (${hz.lista.join(', ')})`);
   await p.click('#tabbar ~ * [data-a="menu"], header [data-a="menu"]').catch(() => p.evaluate(() => document.querySelector('[data-a="menu"]').click())); await p.waitForTimeout(350);
   const m = await p.evaluate(() => ({grade:[...document.querySelectorAll('.mgrid a, .mgrid button')].map(e => e.innerText.trim()), mais:[...document.querySelectorAll('.menu-mais a')].map(e => e.textContent.trim())}));
   ok(m.grade.some(t => /Guardado/.test(t)) && m.grade.some(t => /Lançamentos/.test(t)) && m.grade.some(t => /^Cartões de crédito$/.test(t)) && m.grade.some(t => /Relatórios do ano/.test(t)) && !m.grade.some(t => /Análise do mês/.test(t)) && !m.mais.length, `menu: todos os itens viram botões iguais, também os que eram "Mais" (${m.grade.join(', ')})`);
-  await ir(p, '#contas'); ok(!(await p.evaluate(() => !!document.querySelector('[data-a="contasAba"]'))), 'sem cartão, Contas não mostra a aba Cartões');
+  await ir(p, '#contas'); ok(!(await p.evaluate(() => !!document.querySelector('[data-a="contasAba"][data-v="cartoes"]'))), 'sem cartão, Contas não mostra a aba Cartões');
   ok(!erros.length, `começar do zero: sem erro na página${erros.length ? ' → ' + erros[0] : ''}`); await p.close();
   // com a família (tem cartões e caixinhas), o menu mostra os dois
   const f = await abrir(b, '2026-11-22', 2500); await f.p.evaluate(() => document.querySelector('[data-a="menu"]').click()); await f.p.waitForTimeout(350);
@@ -473,14 +476,14 @@ async function telasNovas(b) {
   await p.evaluate(() => { const x = document.querySelector('[data-a="closeSheet"], .sh-x'); if (x) x.click(); }); await p.waitForTimeout(200);
   // Mês de janeiro: o bônus entra com destino, antes de parecer sobra
   await ir(p, '#contas'); for (let i = 0; i < 2; i++) { await p.click('[data-a="calMes"][data-d="1"]'); await p.waitForTimeout(250); }
-  const jan = await p.evaluate(() => ({mais:(document.getElementById('aMais') || {}).innerText || '', nao:!!document.getElementById('naoCortar'), cort:!!document.getElementById('cortar')}));
+  const jan = await p.evaluate(() => ({mais:(document.getElementById('aMais') || {}).innerText || '', leg:[...document.querySelectorAll('#aMais .legz>div>b, #aMais .legz summary>b')].map(e => +e.textContent.replace(/\D/g, '')), nao:!!document.getElementById('contaMes')}));
   const dj = await p.evaluate(() => window.__T.destinoExtras('2027-01', 9000, 1).reduce((t, d) => t + d.v, 0));
-  ok(jan.nao && jan.cort && /No dia 13 entra Bônus anual \(R\$\s*9\.000\)/.test(jan.mais) && /Já está combinado: /.test(jan.mais) && Math.abs(dj - 9000) < 1 && /sobra de verdade R\$\s*[\d.]+ \(o que segura [a-z]{3}\/\d\d\)/.test(jan.mais), `Mês de jan/27: o bônus tem destino que soma o que entrou (${Math.round(dj)}; ${jan.mais.replace(/\s+/g, ' ').slice(0, 140)}…)`);
+  ok(jan.nao && /Bônus anual[\s\S]*13 de jan[\s\S]*R\$\s*9\.000/.test(jan.mais) && Math.abs(dj - 9000) < 1 && Math.abs(jan.leg.reduce((t, x) => t + x, 0) - 9000) <= jan.leg.length, `Mês de jan/27: o bônus tem destino que soma o que entrou (${Math.round(dj)}; ${jan.mais.replace(/\s+/g, ' ').slice(0, 140)}…)`);
   // Ano: dinheiro a mais com destino, e "Guardar" só com o dinheiro na conta
   await ir(p, '#planos');
   const ano = await p.evaluate(() => { const T = window.__T; return {txt:(document.getElementById('aMaisAno') || {}).innerText || '', guardar:document.querySelectorAll('.plano [data-a="guardMov"]').length, planos:document.querySelectorAll('.plano').length, tem:T.S.objs.length}; });
   const din = await p.evaluate(() => { const s = window.__T.S, T = window.__T; return T.saldoHoje(); });
-  ok(/Bônus anual · jan\/27[\s\S]*vai para: /.test(ano.txt), `Ano › Dinheiro a mais: o bônus de janeiro já mostra o destino (${ano.txt.replace(/\s+/g, ' ').slice(0, 120)})`);
+  ok(/Bônus anual[\s\S]*13 de jan[\s\S]*(precisa|Caixinha)/.test(ano.txt), `Ano › Dinheiro a mais: o bônus de janeiro já mostra o destino (${ano.txt.replace(/\s+/g, ' ').slice(0, 120)})`);
   await p.evaluate(() => { const S = window.__T.S; return S.db.doc('config/geral').set({...S.cfg, saldo:{...S.cfg.saldo, v:-5000}}); }); await p.waitForTimeout(300); await ir(p, '#contas'); await ir(p, '#planos');
   ok(await p.evaluate(() => document.querySelectorAll('.plano [data-a="guardMov"]').length === 0 && /vai guardar R\$\s*[\d.]+ quando o dinheiro cair/.test(document.querySelector('main').innerText)), 'sem dinheiro livre na conta, guardar é plano (texto), não botão');
   await p.evaluate(() => { const S = window.__T.S; return S.db.doc('config/geral').set({...S.cfg, saldo:{...S.cfg.saldo, v:2200}}); }); await p.waitForTimeout(300);
@@ -511,17 +514,18 @@ async function auditoria3(b) {
   ok(Math.abs(dz.soma - 2000) < 1 && dz.n >= 1, `o destino das férias soma o que entrou, nunca mais (${Math.round(dz.soma)} de 2.000${dz.parcial ? ', com parte de um destino maior' : ''})`);
   await ir(p, '#contas'); await p.click('[data-a="calMes"][data-d="1"]'); await p.waitForTimeout(300);
   const dez = await p.evaluate(() => (document.getElementById('aMais') || {}).innerText || '');
-  ok(/Já está combinado: /.test(dez) && !/[\d.]+ para dez\/26 não usar o cartão/.test(dez), `Mês de dez/26: a frase do dinheiro a mais (${dez.replace(/\s+/g, ' ').slice(0, 150)}…)`);
+  ok(/Férias[\s\S]*R\$\s*2\.000[\s\S]*O que jan\/27 precisa/.test(dez) && !/não usar o cartão/.test(dez), `Mês de dez/26: o dinheiro a mais e para onde vai (${dez.replace(/\s+/g, ' ').slice(0, 150)}…)`);
   await p.click('[data-a="calMes"][data-d="-1"]'); await p.waitForTimeout(300);
   // Mês: não dá para cortar = o que falta pagar; o já pago fica recolhido; atalho para o mês seguinte
-  const nao = await p.evaluate(() => { const s = document.getElementById('naoCortar'); return {txt:s.innerText, det:!!s.querySelector('details'), prox:!!s.querySelector('[data-a="calMes"][data-d="1"]')}; });
-  ok(/falta pagar R\$\s*[\d.]+/.test(nao.txt) && nao.det && /Já pago em novembro: R\$\s*[\d.]+ \(\d+ contas?\)/.test(nao.txt) && nao.prox && /Em dez\/26 o salário já deve R\$\s*[\d.]+/.test(nao.txt), 'Não dá para cortar mostra o que falta pagar; o já pago fica recolhido, com o mês seguinte num toque');
+  const nao = await p.evaluate(() => { const c = document.getElementById('contaMes').textContent.replace(/\s+/g, ' '), j = document.getElementById('jaPago'); return {c, j:j ? j.textContent.replace(/\s+/g, ' ') : '', rec:!!(j && j.querySelector('details:not([open])'))}; });
+  ok(/Contas que faltam/.test(nao.c) && /Já pago em novembro\s*R\$\s*[\d.]+/.test(nao.j) && /Ver as \d+ contas/.test(nao.j) && nao.rec, 'a conta do mês mostra o que falta pagar; o já pago fica recolhido à parte');
+  await p.evaluate(() => { window.__T.S.contasAba = 'gastos'; window.__T.render(); }); await p.waitForTimeout(200);
   // Mês: dá para cortar = o que passou do previsto; cada linha com o previsto (a média só se existir)
   const cor = await p.evaluate(() => { const s = document.getElementById('cortar'); return {h:s.querySelector('.sec2-h').innerText, linhas:[...s.querySelectorAll('.li .t2')].map(e => e.innerText)}; });
   ok(/R\$\s*[\d.]+\s*acima do previsto/.test(cor.h) && cor.linhas.every(t => /previsto R\$\s*[\d.]+/.test(t)) && !cor.linhas.some(t => /média R\$\s*0\b/.test(t)), `Dá para cortar: o número é o que passou do previsto e nenhuma linha usa média zero (${cor.h.replace(/\s+/g, ' ')})`);
   // Ano: a frase do mês mais justo não aponta meses que já têm destino
-  await ir(p, '#planos'); const fr = await p.evaluate(() => (document.getElementById('anoGrafico') || {}).innerText || '');
-  ok(!/ guarda(m)? o que /.test(fr) && /O mês mais justo é/.test(fr), 'Ano: a frase do mês mais justo não diz que outros meses o seguram');
+  await ir(p, '#planos'); const fr = await p.evaluate(() => (document.getElementById('anoSegura') || {}).innerText || '');
+  ok(!/ guarda(m)? o que /.test(fr) && /mês mais justo/.test(fr), 'Ano: a frase do mês mais justo não diz que outros meses o seguram');
   // Ajuda e menu: o desenho novo
   await ir(p, '#ajuda'); const aj = await p.evaluate(() => document.querySelector('main').textContent);
   ok(!/Comprometido|quadrinhos/.test(aj) && /Mês/.test(aj) && /Ano/.test(aj), 'a Ajuda explica Hoje, Mês e Ano (sem os quadrinhos velhos)');
@@ -572,10 +576,9 @@ async function mesmoDinheiro(b) {
   await ir(p, '#contas');
   const mes = await p.evaluate(() => ((document.getElementById('aMais') || {}).innerText || '').replace(/\s+/g, ' '));
   await ir(p, '#planos');
-  const ano = await p.evaluate(() => { const r = [...document.querySelectorAll('#aMaisAno .ri')].find(x => /nov\/26/.test(x.innerText)); return r ? {t1:r.querySelector('.t1').innerText.replace(/\s+/g, ' '), t2:r.querySelector('.t2').innerText.replace(/\s+/g, ' '), v:r.querySelector('.v').innerText} : null; });
-  const vai = ano ? ano.t2.replace(/^vai para:\s*/, '').trim() : '';
-  ok(/\+ R\$\s*5\.000/.test(mes) && /Entrou 13º salário \(R\$\s*3\.000\)/.test(mes) && /No dia 28 entra Férias \(R\$\s*2\.000\)/.test(mes), `Mês: entrou e vai entrar no mesmo bloco (${mes.slice(0, 110)}…)`);
-  ok(!!ano && /13º salário \(já entrou\) \+ Férias/.test(ano.t1) && /\+ R\$\s*5\.000/.test(ano.v) && vai.length > 5 && mes.includes(vai), `Ano conta o mesmo dinheiro e o mesmo destino do Mês (${ano ? `${ano.t1} → ${vai.slice(0, 100)}` : 'nov sem linha no Ano'})`);
+  const ano = await p.evaluate(() => { const r = [...document.querySelectorAll('#aMaisAno section')].find(x => /nov\/26/.test(x.innerText)); return r ? r.innerText.replace(/\s+/g, ' ') : ''; });
+  ok(/20 · 13º salário \(já entrou\) \+? ?R\$\s*3\.000 28 · Férias \+ ?R\$\s*2\.000 Entra a mais R\$\s*5\.000/.test(mes), `Mês: entrou e vai entrar no mesmo bloco, cada um com o seu dia (${mes.slice(0, 150)}…)`);
+  ok(ano.length > 60 && mes.includes(ano), `Ano conta o mesmo dinheiro e o mesmo destino do Mês (${ano.slice(0, 150) || 'nov sem linha no Ano'})`);
   // o dinheiro que cai no dia 27 não vai para a viagem que saiu antes (dia 25): ela já está no que o mês anterior deixou (nada conta duas vezes)
   const dobra = await p.evaluate(async () => { const T = window.__T;
     await T.S.db.doc('fixos/quitacao-fev').set({ativo:true, inicio:'2027-02', fim:'2027-02', tipo:'receita', desc:'Quitação', valor:1500, cat:'13º / Férias', dia:27, meio:'pix'});
@@ -662,7 +665,7 @@ async function viagemControle(b) {
   await p.evaluate(async () => { await window.__T.S.db.doc('objetivos/obj-agora').set({nome:'Praia (20/11 a 30/11)', tipo:'viagem', alvo:'2026-11', status:'ativo', passos:[], movs:[], itens:[{id:'a1', cat:'Almoço', prev:300, quando:'todo dia'}, {id:'a2', cat:'Passeio de barco', prev:200, quando:'25/11'}, {id:'a3', cat:'Gasolina', prev:150, meio:'cc:azul', quando:'todo dia'}]}); });
   await p.waitForTimeout(400); await ir(p, '#contas'); await ir(p, '#inicio');
   const hz = await p.evaluate(() => (document.getElementById('viagemHoje') || {}).innerText || '');
-  ok(/✈️ Praia[\s\S]*ainda pode R\$\s*650[\s\S]*Hoje: Almoço R\$\s*300 · Gasolina R\$\s*150 \(cartão\)/.test(hz), `Hoje mostra a viagem que está valendo: ainda pode e os itens de hoje (${hz.replace(/\s+/g, ' ').slice(0, 110)})`);
+  ok(/Praia[\s\S]*Sobra do plano\s*R\$\s*650[\s\S]*Hoje: Almoço R\$\s*300 · Gasolina R\$\s*150 \(cartão\)/.test(hz), `Hoje mostra a viagem que está valendo: ainda pode e os itens de hoje (${hz.replace(/\s+/g, ' ').slice(0, 110)})`);
   const { pathToFileURL } = require('url'), L = await import(pathToFileURL(require('path').join(__dirname, '..', 'app', 'functions', 'api', 'lembretes.js')).href);
   const rw = await p.evaluate(() => window.__T.resumoWhats()), txt = L.montar({lanc:[], fixos:[], cartoes:[], objetivos:[], config:{resumoWhats:rw}}, '2026-11-22') || '', txt25 = L.montar({lanc:[], fixos:[], cartoes:[], objetivos:[], config:{resumoWhats:rw}}, '2026-11-25') || '';
   ok(/✈️ Praia: ainda pode R\$\s*650,00 · hoje: Almoço R\$\s*300,00, Gasolina R\$\s*150,00 \(cartão\)/.test(txt) && /✈️ Praia[^\n]*hoje: [^\n]*Passeio de barco R\$\s*200,00/.test(txt25), `o lembrete das 8h traz a mesma linha da viagem (${(txt.split('\n').find(l => /✈️/.test(l)) || 'sem linha').slice(0, 120)})`);
@@ -681,7 +684,7 @@ async function viagemAvisos(b) {
   ok(/Viagem de verão[^R]*e mais do vale R\$\s*900 \(fora da conta\)[\s\S]*R\$\s*1\.800/.test(pm), `Mês: a viagem mostra o que sai da conta (igual ao calendário) e o vale ao lado (${pm.slice(0, 140)})`);
   await ir(p, '#inicio');
   const hz = await p.evaluate(() => ((document.getElementById('viagemHoje') || {}).innerText || '').replace(/\s+/g, ' '));
-  ok(/✈️ Praia começa em 25 de nov ainda pode R\$\s*300/.test(hz), `uma semana antes, o Hoje já mostra a viagem (${hz.slice(0, 80)})`);
+  ok(/Praia começa em 25 de nov Plano R\$\s*300[\s\S]*Sobra do plano R\$\s*300/.test(hz), `uma semana antes, o Hoje já mostra a viagem (${hz.slice(0, 80)})`);
   const { pathToFileURL } = require('url'), L = await import(pathToFileURL(require('path').join(__dirname, '..', 'app', 'functions', 'api', 'lembretes.js')).href);
   const rw = await p.evaluate(() => window.__T.resumoWhats()), txt = L.montar({lanc:[], fixos:[], cartoes:[], objetivos:[], config:{resumoWhats:rw}}, '2026-11-22') || '';
   ok(/✈️ Praia \(começa em 25\/11\): ainda pode R\$\s*300,00/.test(txt), `o lembrete também avisa antes (${(txt.split('\n').find(l => /✈️/.test(l)) || 'sem linha').slice(0, 80)})`);
@@ -716,13 +719,13 @@ async function trocarSenha(b) {
 async function olhinho(b) {
   const {p, erros} = await abrir(b, '2026-11-22');
   await ir(p, '#inicio'); const antes = await p.evaluate(() => document.querySelector('main').innerText);
-  await p.click('header [data-a="olho"]'); await p.waitForTimeout(300);
+  await p.click('main [data-a="olho"]'); await p.waitForTimeout(300);
   const r = await p.evaluate(async () => { const t = {}; for (const h of ['#inicio', '#contas', '#planos']) { location.hash = h; await new Promise(r => setTimeout(r, 400)); t[h] = document.querySelector('main').innerText; }
     return {t, rw:window.__T.resumoWhats(), guardado:(() => { try { return localStorage.getItem('bolso-oculto'); } catch (_) { return null; } })()}; });
   const sem = x => !/R\$\s*\d/.test(x) && /R\$ •••/.test(x);
   ok(/R\$\s*\d/.test(antes) && sem(r.t['#inicio']) && sem(r.t['#contas']) && sem(r.t['#planos']) && r.guardado === '1', 'o olhinho esconde os valores no Hoje, no Mês e no Ano (e lembra neste aparelho)');
   ok(r.rw && typeof r.rw.pode === 'number' && !/•••/.test(JSON.stringify(r.rw)), 'o resumo do WhatsApp continua com os números');
-  await ir(p, '#inicio'); await p.click('header [data-a="olho"]'); await p.waitForTimeout(300);
+  await ir(p, '#inicio'); await p.click('main [data-a="olho"]'); await p.waitForTimeout(300);
   ok(/R\$\s*\d/.test(await p.evaluate(() => document.querySelector('main').innerText)), 'tocar de novo mostra os valores');
   ok(!erros.length, `olhinho: sem erro na página${erros.length ? ' → ' + erros[0] : ''}`); await p.close();
 }
@@ -931,7 +934,7 @@ async function cartaoPrincipal(b) {
   ok(r.lugares.length > 0 && r.lugares.every(x => x === 'Crédito Cartão Azul'), `gasto previsto no crédito só no cartão principal (${r.lugares.join(', ')})`);
   ok(r.rapido.cartaoId === 'azul', `"gastei 50 no cartão" vai para o cartão principal (${r.rapido.cartaoId})`);
   await ir(p, '#contas'); await p.click('[data-a="contasAba"][data-v="cartoes"]'); await p.waitForTimeout(300);
-  ok(/Cartão Azul principal/.test(await texto(p)), 'Contas › Cartões mostra qual é o principal');
+  ok(/Cartão Azul\s*principal/.test(await texto(p)), 'Contas › Cartões mostra qual é o principal');
   ok(!erros.length, `cartão principal: sem erro na página${erros.length ? ' → ' + erros[0] : ''}`); await p.close();
 }
 
@@ -1128,10 +1131,10 @@ async function repetidosRitmo(b) {
 }
 async function visualDoBolso(b) {
   const p = await b.newPage({viewport:{width:390, height:844}}); const erros = []; p.on('pageerror', e => erros.push(e.message));
-  await p.addInitScript(() => { localStorage.setItem('bolso:layoutNovo', '1'); localStorage.setItem('bolso:anim', '0'); });
+  await p.addInitScript(() => { localStorage.setItem('bolso:anim', '0'); });
   await p.clock.setFixedTime(new Date('2026-12-08T10:00:00')); await p.goto(ARQ); await p.waitForTimeout(6000);
   const num = t => { const x = String(t || '').match(/([-−–]?)\s*R\$\s*([-−–]?)\s*([\d.]+)/); return x ? (x[1] || x[2] ? -1 : 1) * +x[3].replace(/\./g, '') : null; };
-  ok(await p.evaluate(() => document.body.classList.contains('vbolso') && !!document.querySelector('.bolso-p')), 'layout novo abre com o visual do bolso');
+  ok(await p.evaluate(() => document.body.classList.contains('vbolso') && !!document.querySelector('.bolso-p')), 'o app abre com o visual do bolso');
   ok(num(await p.evaluate(() => document.querySelector('.topo [data-cnt=pode]').textContent)) === await p.evaluate(() => Math.round(window.__T.podeGastar().total)), 'o número grande é o pode gastar');
   const contas = await p.evaluate(() => { const T = window.__T, ruins = []; T.fluxo().forEach(x => { const L = T.linhasDoMes(x.m), s = L.slice(0, -1).reduce((a, r) => a + r.v, 0); if (Math.abs(s - x.livre) > 0.05 || Math.abs(L[L.length - 1].v - x.livre) > 0.05 || L.some(r => r.t === 'Outros')) ruins.push(x.m);
     L.forEach(r => { if (r.its && r.its.length && Math.abs(r.its.reduce((a, i) => a + i.v, 0) - r.v) > 1.01) ruins.push(x.m + ' ' + r.t); }); }); return {n:T.fluxo().length, ruins}; });
@@ -1154,15 +1157,36 @@ async function visualDoBolso(b) {
   const abas = await p.locator('.abaz button').count(); let largo = [];
   for (let i = 0; i < abas; i++) { await p.locator('.abaz button').nth(i).click(); await p.waitForTimeout(300); if (await p.evaluate(() => document.documentElement.scrollWidth > innerWidth + 1)) largo.push(i); if (i === 1) { await p.locator('.cd[data-d="10"]').click(); await p.waitForTimeout(250); ok(/10/.test(await p.locator('#calDiaDet').innerText()), 'calendário: tocar no dia mostra o que entra e sai'); } }
   ok(abas === 4 && !largo.length, 'Mês: Contas, Calendário, Gastos e Cartões abrem sem passar da largura');
-  await p.evaluate(() => { window.__T.A.visualBolso(); location.hash = '#inicio'; }); await p.waitForTimeout(500);
-  ok(await p.evaluate(() => !document.body.classList.contains('vbolso') && !document.querySelector('.bolso-p') && document.body.classList.contains('novo')), 'a chave volta ao visual anterior');
+  // o fim do mês dividido entre conta e caixinha, e o que o mês seguinte precisa aberto em contas: tudo soma
+  const R$ = "const inteiro = e => (/^\\s*[−-]/.test(e.textContent) ? -1 : 1) * +e.textContent.replace(/\\D/g, '');";
+  await p.evaluate(() => { window.__T.S.calMes = null; window.__T.S.contasAba = 'contas'; window.__T.render(); }); await p.waitForTimeout(300);
+  let divs = 0, ruim = [];
+  for (let i = 0; i < 12; i++) { const x = await p.evaluate(c => { eval(c.replace('const inteiro', 'window.__int')); const T = window.__T, m = T.S.calMes || T.ymNow(), f = T.fluxo().find(y => y.m === m), v = [...document.querySelectorAll('#ondeFica > div')].filter(d => /^Fica na/.test(d.textContent)).map(d => window.__int(d.querySelector('.num')));
+      const its = [...document.querySelectorAll('#aMais .dest-d')].map(d => { const k = [...d.querySelectorAll('.kc [data-k]')].map(e => +e.dataset.k); return {b:window.__int(d.querySelector('summary b')), k}; }); return {m, l:Math.round(f.livre), v, its}; }, R$);
+    if (x.v.length) { divs++; if (x.v.length !== 2 || x.v[0] + x.v[1] !== x.l) ruim.push(x.m + ' conta/caixinha ' + x.v); }
+    x.its.forEach(d => { if (d.k.length < 2 || d.k.slice(0, -1).reduce((t, y) => t + y, 0) !== d.k[d.k.length - 1] || Math.abs(d.k[d.k.length - 1] - d.b) > 1) ruim.push(`${x.m} destino ${d.b}: ${d.k}`); });
+    await p.click('[data-a="calMes"][data-d="1"]'); await p.waitForTimeout(150); }
+  ok(divs > 0 && !ruim.length, `Mês: "fica na conta" + "fica na caixinha" = fim do mês (${divs} meses), e as contas que usam o dinheiro a mais somam ${ruim.join(' | ')}`);
+  await p.evaluate(() => { window.__T.S.calMes = null; window.__T.render(); }); await p.waitForTimeout(200);
+  ok(await p.evaluate(() => { const n = q => +(q.textContent.replace(/\D/g, '')), L = [...document.querySelectorAll('#comprometido .kc [data-k]')].map(e => +e.dataset.k); return L.length > 2 && n(document.querySelector('#comprPct b')) === Math.round((L[0] - L[L.length - 1]) / L[0] * 100); }), 'Já sai comprometido: a porcentagem bate com as linhas');
+  await p.evaluate(() => { location.hash = '#planos'; }); await p.waitForTimeout(400);
+  ok(await p.evaluate(() => { const T = window.__T, F = T.fluxo(), pior = F.reduce((a, b) => b.livre < a.livre ? b : a); return [...document.querySelectorAll('.anoz button')].every((b, i) => { const y = F[i]; return b.classList.contains('aperta') === (y.livre >= -0.5 && y !== pior && y.livre < T.colchao(y.m) - 0.5); }) && /aperta no começo/.test(document.querySelector('.anol').textContent) === !!document.querySelector('.anoz .aperta'); }), 'Ano: amarelo só no mês que não deixa o que o seguinte precisa até o dinheiro entrar, com legenda');
+  // agenda de amanhã dos planos volta para a Hoje
+  await p.evaluate(async () => { const o = window.__T.S.objs[0]; await window.__T.S.db.doc('objetivos/' + o.id).set({...o, passos:[{d:'2026-12-09', t:'Comprar as passagens de teste'}]}); location.hash = '#inicio'; }); await p.waitForTimeout(700);
+  ok(/Comprar as passagens de teste/.test(await p.evaluate(() => (document.querySelector('#agAmanha') || {}).innerText || '')), 'Hoje: a agenda de amanhã dos planos aparece');
+  // em janeiro a projeção tem 24 meses: as barras não ficam umas em cima das outras
+  { const q = await b.newPage({viewport:{width:360, height:800}}); await q.clock.setFixedTime(new Date('2027-01-02T10:00:00')); await q.goto(ARQ + '#planos'); await q.waitForTimeout(5000); await q.evaluate(() => { location.hash = '#planos'; }); await q.waitForTimeout(600);
+    const z = await q.evaluate(() => { const B = [...document.querySelectorAll('.anoz button')].map(e => e.getBoundingClientRect()); return {n:B.length, ok:B.every((x, i) => !i || x.left >= B[i - 1].right - 0.5) && B.every(x => x.width >= 19.5), larg:document.documentElement.scrollWidth <= innerWidth + 1}; });
+    ok(z.n > 13 && z.ok && z.larg, `Ano com ${z.n} meses: barras lado a lado, rolando sem estourar a tela`); await q.close(); }
+  // só existe este visual: as chaves antigas do aparelho não mudam nada e o menu não oferece voltar
+  await p.evaluate(() => { localStorage.setItem('bolso:layoutNovo', '0'); localStorage.setItem('bolso:visual', '0'); location.hash = '#inicio'; window.__T.render(); }); await p.waitForTimeout(500);
+  ok(await p.evaluate(() => { document.querySelector('[data-a="menu"]').click(); return document.body.classList.contains('vbolso') && !!document.querySelector('.bolso-p') && !document.querySelector('[data-a=layoutNovo], [data-a=visualBolso]'); }), 'só existe este visual, em qualquer aparelho');
   ok(!erros.length, 'visual do bolso: sem erro na página ' + erros.join(' | ')); await p.close();
 }
 async function animacoes(b) {
   const p = await b.newPage({viewport:{width:390, height:844}}); const erros = []; p.on('pageerror', e => erros.push(e.message));
-  await p.addInitScript(() => { localStorage.setItem('bolso:layoutNovo', '1'); localStorage.setItem('bolso:visual', '0'); });
   await p.clock.setFixedTime(new Date('2026-12-08T10:00:00')); await p.goto(ARQ); await p.waitForTimeout(6000);
-  ok(await p.evaluate(() => document.body.classList.contains('anim')), 'layout novo: animações ligadas');
+  ok(await p.evaluate(() => document.body.classList.contains('anim')), 'animações ligadas');
   await p.evaluate(() => { location.hash = '#contas'; }); await p.waitForTimeout(500);
   ok(await p.evaluate(() => document.querySelector('#main').classList.contains('entra')), 'trocar de tela anima de novo');
   await p.evaluate(() => { location.hash = '#inicio'; }); await p.waitForTimeout(500);
@@ -1183,18 +1207,22 @@ async function animacoes(b) {
 }
 async function destaques(b) {
   const p = await b.newPage({viewport:{width:390, height:844}}); const erros = []; p.on('pageerror', e => erros.push(e.message));
-  await p.addInitScript(() => { localStorage.setItem('bolso:layoutNovo', '1'); localStorage.setItem('bolso:visual', '0'); });
   await p.clock.setFixedTime(new Date('2026-12-08T10:00:00')); await p.goto(ARQ); await p.waitForTimeout(6000);
-  const pm = await p.evaluate(() => { const T = window.__T, s = document.querySelector('#projMeses'); if (!s) return null; return [...s.querySelectorAll('.pm')].map(b => { const m = b.dataset.m, f = T.fluxo().find(x => x.m === m), fim = +b.querySelector('b').textContent.replace(/[^\d,-]/g, '').replace(',', '.'); return {m, ok:!!f && Math.abs(fim - Math.round(f.livre)) <= 1}; }); });
-  ok(pm && pm.length >= 3 && pm.every(x => x.ok), 'Hoje: como cada mês termina, o mesmo número da tela Ano (conta + caixinha)');
-  ok(await p.evaluate(() => document.querySelectorAll('#projMeses .pm.justo').length === 1 && /Mês mais justo/.test(document.querySelector('#projMeses').innerText)), 'o mês mais justo vem marcado');
-  await p.click('#projMeses .pm:nth-child(2)'); await p.waitForTimeout(600);
+  const pm = await p.evaluate(() => { const T = window.__T, n = e => +e.textContent.replace(/\D/g, ''); return [...document.querySelectorAll('#mesBaixo button.mbx')].map(b => { const m = b.dataset.m, f = T.fluxo().find(x => x.m === m), lm = T.linhaMes(m), [mn, fim] = [...b.querySelectorAll('.num')].map(n);
+    let v = Infinity, d0 = 0; for (let d = lm.d1 || 1; d <= lm.nd; d++) { const x = lm.saldoD[d]; if (x != null && x < v) { v = x; d0 = d; } }
+    return {m, t:b.querySelector('small').textContent, ok:Math.abs(fim - Math.round(f.livre)) <= 1 && Math.abs(mn - Math.max(0, v)) <= 1 && b.textContent.includes('dia ' + d0) && (v < 0.5) === /conta zera/.test(b.textContent)}; }); });
+  ok(pm.length === 6 && pm.every(x => x.ok), 'Hoje: em cada mês, o dia mais baixo da conta e com quanto termina, os mesmos números das telas Mês e Ano (' + pm.map(x => x.m.slice(5) + ' ' + x.t).join('; ') + ')');
+  ok(await p.evaluate(() => (document.querySelector('#mesBaixo').innerText.match(/▼ [a-z]{3}/g) || []).length <= 1), 'o mês mais justo vem marcado');
+  await p.click('#mesBaixo button.mbx >> nth=1'); await p.waitForTimeout(600);
   ok(await p.evaluate(() => location.hash === '#contas' && window.__T.S.calMes === '2027-01' && /Janeiro/i.test(document.querySelector('#main').innerText)), 'tocar num mês abre o Mês dele');
   await p.evaluate(() => { window.__T.S.calMes = null; location.hash = '#inicio'; }); await p.waitForTimeout(400);
   await p.evaluate(() => { location.hash = '#contas'; }); await p.waitForTimeout(700);
-  const m = await p.evaluate(() => ({d:(document.querySelector('#destaques') || {}).innerText || '', c:(document.querySelector('#comprometido') || {}).innerText || '', e:(document.querySelector('#entradasMes') || {}).innerText || ''}));
+  await p.evaluate(() => { window.__T.S.contasAba = 'gastos'; window.__T.render(); }); await p.waitForTimeout(300);
+  const dq = await p.evaluate(() => (document.querySelector('#destaques') || {}).innerText || '');
+  await p.evaluate(() => { window.__T.S.contasAba = 'contas'; window.__T.render(); }); await p.waitForTimeout(300);
+  const m = await p.evaluate(() => ({c:(document.querySelector('#comprometido') || {}).innerText || '', e:(document.querySelector('#entradasMes') || {}).innerText || ''})); m.d = dq;
   ok(/Destaques de dezembro/.test(m.d) && /mesmo período do mês passado/.test(m.d), 'Mês: destaques (comparando com o mesmo período do mês passado)');
-  ok(/Já sai comprometido em dezembro/.test(m.c) && /Contas fixas/.test(m.c), 'Mês: já sai comprometido (contas fixas, assinaturas, parcelas)');
+  ok(/Já sai comprometido/.test(m.c) && /Contas fixas/.test(m.c), 'Mês: já sai comprometido (contas fixas, assinaturas, parcelas)');
   ok(/do esperado já entrou/.test(m.e), 'Mês: entradas, % do esperado que já entrou');
   const r = await p.evaluate(() => window.__T.ritmoObj ? window.__T.ritmoObj({alvo:'2027-12', movs:[{d:'2026-10-05', v:300}, {d:'2026-11-05', v:300}, {d:'2026-09-05', v:300}]}, 3600) : '');
   ok(/No seu ritmo \(R\$\s?300\/mês\), chega em/.test(r) && /guarde <b>R\$\s?300<\/b>/.test(r), 'objetivo: no seu ritmo chega em…, e quanto guardar por mês para o prazo: ' + r.replace(/<[^>]+>/g, ''));
@@ -1202,7 +1230,6 @@ async function destaques(b) {
 }
 async function telasNovas(b) {
   const p = await b.newPage({viewport:{width:390, height:844}}); const erros = []; p.on('pageerror', e => erros.push(e.message));
-  await p.addInitScript(() => { localStorage.setItem('bolso:layoutNovo', '1'); localStorage.setItem('bolso:visual', '0'); });
   await p.clock.setFixedTime(new Date('2026-12-08T10:00:00')); await p.goto(ARQ); await p.waitForTimeout(6000);
   const grava = (id, d) => p.evaluate(async ([id, d]) => { const db = await window.claude.use('db'); await db.collection('lanc').doc(id).set(d); await new Promise(r => setTimeout(r, 900)); await window.__T.processarCapturas(); await new Promise(r => setTimeout(r, 700)); }, [id, d]);
   const cap = (data, em) => ({tipo:'despesa', valor:100, desc:'Pix Vivo Fibra', data, mes:data.slice(0, 7), meio:'pix', nparc:1, revisar:true, cap:{app:'Nubank', titulo:'Pix enviado', texto:'', banco:'nubank', final:'', em}, criado:em});
@@ -1231,7 +1258,7 @@ async function telasNovas(b) {
   const ord0 = await p.evaluate(() => [...document.querySelectorAll('#main .vh2 > section')].map(e => e.id || (e.querySelector('h2') || {}).textContent));
   await p.click('[data-a=organizar]'); await p.waitForTimeout(300);
   await p.evaluate(() => { const b = [...document.querySelectorAll('.org-i')].find(x => /Próximos pagamentos/.test(x.innerText)); b.querySelector('[data-d="-1"]').click(); }); await p.waitForTimeout(300);
-  await p.evaluate(() => { const b = [...document.querySelectorAll('.org-i')].find(x => /Como cada mês termina/.test(x.innerText)); [...b.querySelectorAll('button')].find(x => /Esconder/.test(x.textContent)).click(); }); await p.waitForTimeout(300);
+  await p.evaluate(() => { const b = [...document.querySelectorAll('.org-i')].find(x => /Quando a conta aperta/.test(x.innerText)); [...b.querySelectorAll('button')].find(x => /Esconder/.test(x.textContent)).click(); }); await p.waitForTimeout(300);
   { const box = async t => p.evaluate(t => { const r = [...document.querySelectorAll('.org-i')].find(x => x.innerText.includes(t)); const b = r.querySelector('.org-h').getBoundingClientRect(); return [b.x + b.width / 2, b.y + b.height / 2]; }, t);
     const [x0, y0] = await box('Fazer hoje'), [, y1] = await box('Chegou pela notificação');
     await p.mouse.move(x0, y0); await p.mouse.down(); await p.mouse.move(x0, y1 + 25, {steps:6}); await p.mouse.up(); await p.waitForTimeout(300);
@@ -1239,7 +1266,7 @@ async function telasNovas(b) {
     ok(ord.indexOf('h:fazer hoje') > ord.indexOf('capPergunta'), 'Organizar: arrastar pelo ⠿ muda a ordem (' + ord.join(', ') + ')'); }
   await p.evaluate(() => { window.__T.closeSheet && window.__T.closeSheet(); location.hash = '#contas'; }); await p.waitForTimeout(500); await p.evaluate(() => { location.hash = '#inicio'; }); await p.waitForTimeout(700);
   const ord1 = await p.evaluate(() => [...document.querySelectorAll('#main .vh2 > section')].filter(e => !e.hidden).map(e => e.id || (e.querySelector('h2') || {}).textContent));
-  ok(ord1.indexOf('proximos') >= 0 && !ord1.includes('projMeses') && ord0.includes('projMeses'), 'Organizar: a ordem e o que foi escondido continuam depois de trocar de tela (' + ord1.join(', ') + ')');
+  ok(ord1.indexOf('proximos') >= 0 && !ord1.includes('mesBaixo') && ord0.includes('mesBaixo'), 'Organizar: a ordem e o que foi escondido continuam depois de trocar de tela (' + ord1.join(', ') + ')');
   // resumo do mês em imagem
   const img = await p.evaluate(() => { const cv = window.__T.resumoCanvas('2026-11'); return [cv.width, cv.height, cv.toDataURL().length]; });
   ok(img[0] === 1080 && img[1] === 1350 && img[2] > 20000, 'Mês: resumo do mês vira imagem para mandar no WhatsApp');
@@ -1247,13 +1274,12 @@ async function telasNovas(b) {
 }
 async function parte3(b) {
   const p = await b.newPage({viewport:{width:390, height:844}}); const erros = []; p.on('pageerror', e => erros.push(e.message));
-  await p.addInitScript(() => { localStorage.setItem('bolso:layoutNovo', '1'); localStorage.setItem('bolso:visual', '0'); });
   await p.clock.setFixedTime(new Date('2026-12-08T10:00:00')); await p.goto(ARQ); await p.waitForTimeout(6000);
-  const h = await p.evaluate(() => ({dentro:!!document.querySelector('.hz .saldos'), fora:!!document.querySelector('#seusSaldos .saldos'), posso:!!document.querySelector('.hz [data-a=posso]'), pode:!!document.querySelector('.hz [data-cnt=pode]')}));
-  ok(!h.dentro && h.fora && h.posso && h.pode, 'Hoje: o cartão grande fica só com o pode gastar, o vale e o Posso comprar; os saldos vão para "Seus saldos"');
+  const h = await p.evaluate(() => ({posso:!!document.querySelector('#main [data-a=posso]'), pode:!!document.querySelector('.topo [data-cnt=pode]'), bolso:!!document.querySelector('.topo #bolsoConta')}));
+  ok(h.posso && h.pode && h.bolso, 'Hoje: o topo tem o pode gastar e o bolso; o Posso comprar vem embaixo');
   const pp = await p.evaluate(() => [...document.querySelectorAll('#proximos .pp')].map(x => ({t:x.innerText, cc:!!x.querySelector('.cc-ic'), emo:!!x.querySelector('.cic.emo')})));
   ok(pp.length >= 3 && pp.every(x => x.emo) && pp.every(x => /A pagar|Entra|Atrasada/.test(x.t)), 'Próximos pagamentos com data, ícone, valor e "A pagar"/"Entra"');
-  ok(await p.evaluate(() => /cic emo/.test(window.__T.catIco('Mercado', 'despesa'))), 'layout novo: ícones das categorias com figura');
+  ok(await p.evaluate(() => /cic emo/.test(window.__T.catIco('Mercado', 'despesa'))), 'ícones das categorias com figura');
   // desafios
   const sug = await p.evaluate(() => [...document.querySelectorAll('#desafios .des.sug .t1')].map(x => x.textContent));
   ok(sug.some(x => /sem compras/.test(x)), 'Desafios: o app propõe (' + sug.join(' · ') + ')');
@@ -1328,7 +1354,7 @@ async function planejamento(b) {
   const {p, erros} = await abrir(b, '2026-11-22');
   await p.evaluate(() => document.querySelector('[data-a="menu"]').click()); await p.waitForTimeout(300);
   ok(await p.evaluate(() => !!document.querySelector('.mgrid a[href="#planejamento"]')), 'menu ☰ tem o botão Planejamento');
-  await ir(p, '#contas'); ok(await p.evaluate(() => !!document.querySelector('#cortar [data-a=irPlan]')), 'Mês › Dá para cortar tem o atalho Planejamento');
+  await ir(p, '#contas'); await p.evaluate(() => { window.__T.S.contasAba = 'gastos'; window.__T.render(); }); await p.waitForTimeout(300); ok(await p.evaluate(() => !!document.querySelector('#cortar [data-a=irPlan]')), 'Mês › Dá para cortar tem o atalho Planejamento');
   await ir(p, '#planejamento');
   const d = await p.evaluate(() => { const T = window.__T, PP = T.projPool('2026-11'), CM = T.comidaMes('2026-11'), v = c => +document.querySelector(`input[data-pl="${CSS.escape(c)}"]`).value;
     const dia = PP.cats.filter(c => (PP.proj[c] || 0) > 0.5), com = CM.lista;
@@ -1447,14 +1473,13 @@ async function variasContas(b) {
   ok(!erros.length, 'sem erro na página: ' + erros.join(' | '));
   await p.close();
 }
-async function layoutNovo2(b) {
+async function telasMesAno(b) {
   const {L} = {L: (await import(require('url').pathToFileURL(require('path').join(__dirname, '..', 'app', 'lib', 'notificacao.js')).href)).lerNotificacao};
   ok(/transfer/.test(L({app:'Nubank', titulo:'Transferência enviada', texto:'Você transferiu R$ 500,00 para você mesmo no Banco Inter.'}).ignorar || ''), 'notificação de Pix para você mesmo não vira gasto');
   ok(L({app:'Nubank', titulo:'Pix recebido', texto:'Você recebeu um Pix de R$ 80,10 de Fulana de Tal para sua conta.'}).tipo === 'receita', 'Pix recebido de outra pessoa continua entrada');
   const {p, erros} = await abrir(b, '2026-12-08');
-  await p.evaluate(() => { localStorage.setItem('bolso:layoutNovo', '1'); localStorage.setItem('bolso:visual', '0'); window.__T.render(); }); await p.waitForTimeout(400);
-  ok(!(await p.$('.hz [data-a=falarLancar]')), 'Hoje: sem botão Falar no topo (o microfone fica no Lançar)');
-  ok(!!(await p.$('#waFloat')), 'botão do WhatsApp flutuando aparece com o layout novo');
+  ok(!(await p.$('.topo [data-a=falarLancar]')), 'Hoje: sem botão Falar no topo (o microfone fica no Lançar)');
+  ok(!!(await p.$('#waFloat')), 'botão do WhatsApp flutuando aparece');
   await p.click('#waFloat'); await p.waitForTimeout(400);
   const nW = await p.evaluate(() => window.__T.S.lanc.length);
   await p.fill('.wa-box #s-rapido', 'padaria 12 no pix'); await p.press('.wa-box #s-rapido', 'Enter'); await p.waitForTimeout(1500);
@@ -1462,16 +1487,19 @@ async function layoutNovo2(b) {
   ok(wa.top && wa.eu === 'padaria 12 no pix' && wa.n === nW + 1, `botão do WhatsApp abre a conversa com cara de WhatsApp e lança ali (${wa.n - nW} lançamento)`);
   await p.evaluate(() => document.querySelector('[data-a=closeSheet]').click()); await p.waitForTimeout(300);
   await p.evaluate(() => { location.hash = '#contas'; }); await p.waitForTimeout(700);
+  await p.evaluate(() => { window.__T.S.contasAba = 'calendario'; window.__T.render(); }); await p.waitForTimeout(300);
   const cal = await p.evaluate(() => { const T = window.__T, m = T.ymNow(), cel = [...document.querySelectorAll('#calDinheiro .cd[data-d]')], ult = cel[cel.length - 1], lm = T.linhaMes(m);
     return {n: cel.length, ult: ult && +ult.dataset.v, fim: lm.saldoD ? Math.round(lm.saldoD[lm.nd]) : null, cores: cel.some(c => /cd-(ok|warn|neg)/.test(c.className))}; });
   ok(cal.n > 0 && cal.cores, `Mês: calendário do dinheiro colorido (${cal.n} dias)`);
   ok(cal.fim != null && Math.abs(cal.ult - cal.fim) <= 1, `calendário: o último dia é o fim do mês do app (${cal.ult} × ${cal.fim})`);
   await p.click('[data-a=calMes][data-d="-1"]'); await p.waitForTimeout(500);
+  await p.evaluate(() => { window.__T.S.contasAba = 'gastos'; window.__T.render(); }); await p.waitForTimeout(300);
   const rk = await p.evaluate(() => { const T = window.__T, m = T.S.calMes, isF = l => !!(l.fixoId || l.empId || l.fixo); const L = T.S.lanc.filter(l => l.tipo === 'despesa' && String(l.data || '').slice(0, 7) === m && !isF(l) && !l.grupo && !l.objId && l.cat !== 'Repasse');
     const by = {}; L.forEach(l => { by[l.cat] = (by[l.cat] || 0) + (+l.valor || 0); }); const top = Object.entries(by).sort((a, b) => b[1] - a[1])[0]; const e = document.querySelector('#ranking .rk');
     return {m, n: L.length, top: top && top[0], prim: e ? e.dataset.c : null}; });
   ok(rk.n > 0 && rk.prim === rk.top, `Mês: ranking das categorias de ${rk.m} começa pela maior (${rk.prim} × ${rk.top}, ${rk.n} gastos)`);
   await p.click('[data-a=calMes][data-d="1"]'); await p.waitForTimeout(400);
+  await p.evaluate(() => { window.__T.S.contasAba = 'calendario'; window.__T.render(); }); await p.waitForTimeout(300);
   await p.click('#calDinheiro .cd[data-d]'); await p.waitForTimeout(300);
   await p.evaluate(() => { window.__T.S.contasAba = 'cartoes'; window.__T.render(); }); await p.waitForTimeout(400);
   const cc = await p.evaluate(() => [...document.querySelectorAll('.ccard')].map(x => x.innerText.replace(/\s+/g, ' ')));
@@ -1483,17 +1511,13 @@ async function layoutNovo2(b) {
   await p.evaluate(() => window.__T.enviarChat ? window.__T.enviarChat('transferi 500 para minha conta do inter') : null); await p.waitForTimeout(800);
   const tr = await p.evaluate(() => window.__T.S.chat ? window.__T.S.chat.slice(-1)[0].h : '');
   ok(/não é gasto/.test(tr || '') && await p.evaluate(() => window.__T.S.lanc.length) === n0, 'escrever "transferi 500 para minha conta do inter" não vira gasto');
-  await p.evaluate(() => { localStorage.removeItem('bolso:layoutNovo'); window.__T.render(); }); await p.waitForTimeout(400);
-  ok(!(await p.$('#waFloat')) && !(await p.$('#calDinheiro')), 'layout novo desligado: sem botão flutuante e sem calendário novo');
   ok(!erros.length, 'sem erro na página: ' + erros.join(' | '));
   await p.close();
 }
 async function possoComprar(b) {
   const {p, erros} = await abrir(b, '2026-12-08');
-  ok(!(await p.$('.saldos')), 'layout novo desligado: a tela Hoje fica como antes');
-  await p.evaluate(() => { localStorage.setItem('bolso:layoutNovo', '1'); localStorage.setItem('bolso:visual', '0'); window.__T.render(); }); await p.waitForTimeout(500);
-  const sal = await p.evaluate(() => { const c = window.__T.podeGastar().cx; return {txt: document.querySelector('.saldos').innerText, fim: c.fim}; });
-  ok(sal.txt.includes('Fica no fim do mês') && sal.txt.replace(/\s/g, '').includes(('R$' + Math.round(sal.fim).toLocaleString('pt-BR')).replace(/\s/g, '')), `layout novo: os saldos fecham no mesmo "fica no fim do mês" do app (${Math.round(sal.fim)})`);
+  const sal = await p.evaluate(() => { const c = window.__T.podeGastar().cx; return {txt: document.querySelector('#bolsoConta').innerText, fim: c.fim}; });
+  ok(sal.txt.includes('Fica no fim do mês') && sal.txt.replace(/\s/g, '').includes(('R$' + Math.round(sal.fim).toLocaleString('pt-BR')).replace(/\s/g, '')), `os saldos fecham no mesmo "fica no fim do mês" do app (${Math.round(sal.fim)})`);
   const n0 = await p.evaluate(() => window.__T.S.lanc.length), a = await p.evaluate(() => window.__T.podeGastar().total);
   await p.click('[data-a=posso]'); await p.fill('#ps-d', 'Lazer'); await p.fill('#ps-v', '50'); await p.waitForTimeout(600);
   const r = await p.evaluate(() => document.querySelector('#ps-res').innerText);
@@ -1547,8 +1571,8 @@ async function controles(b) {
   const {p, erros} = await abrir(b, '2026-11-22', 2500);
   await p.evaluate(() => { window.__trocouPara = null; window.__casa = {papel:() => 've', whats:() => null, casas:() => [{id:'fam', nome:'Controle da família', papel:'ve', ativa:true}, {id:'mae', nome:'Casa da mãe', papel:'dono'}], casaAtual:() => ({id:'fam', nome:'Controle da família'}), trocar:async id => { window.__trocouPara = id; }}; window.__T.render(); });
   await ir(p, '#inicio');
-  ok(/Controle da família ▾/.test(await p.evaluate(() => document.querySelector('header').innerText)), 'o topo mostra qual controle está aberto');
-  await p.click('header [data-a="menu"]'); await p.waitForTimeout(300);
+  ok(/Controle da família ▾/.test(await p.evaluate(() => document.querySelector('.topo').innerText)), 'o topo mostra qual controle está aberto');
+  await p.click('.topo [data-a="menu"]'); await p.waitForTimeout(300);
   const menu = await p.evaluate(() => document.querySelector('#sheet').innerText);
   ok(/CONTROLES/.test(menu) && /Casa da mãe/.test(menu) && /você controla/.test(menu) && /só ver/.test(menu), 'o menu ☰ lista os controles e o papel em cada um');
   const bt = p.locator('#sheet [data-a="trocarCasa"]');
@@ -1614,7 +1638,7 @@ async function auditoriaDez(b) {
   // viagem que passou do plano: a Hoje diz que passou; e o mercado da viagem não vira aviso do mercado de casa
   await p.evaluate(async () => { await window.__T.criarLanc({tipo:'despesa', valor:2500, desc:'Mercado da serra', cat:'Mercado', data:'2026-11-22', meio:'pix', nparc:1, objId:'aud-v', objItem:'s3'}); }); await esp(500); await ir(p, '#contas'); await ir(p, '#inicio');
   const v = await p.evaluate(() => ({t:(document.getElementById('viagemHoje') || {}).innerText || '', rw:window.__T.resumoWhats().viagem, merc:window.__T.resumo('2026-11').porCatVar.Mercado || 0, al:window.__T.alertasMes('2026-11').map(x => x.h).filter(h => /<b>Mercado<\/b>/.test(h)).join(' ')}));
-  ok(/passou R\$\s*1\.800/.test(v.t) && !/ainda pode/.test(v.t) && v.rw.passou === 1800, `viagem acima do plano: a Hoje e o lembrete dizem quanto passou (${v.t.replace(/\s+/g, ' ').slice(0, 90)})`);
+  ok(/Passou do plano\s*−\s*R\$\s*1\.800/.test(v.t) && !/ainda pode|Sobra do plano/.test(v.t) && v.rw.passou === 1800, `viagem acima do plano: a Hoje e o lembrete dizem quanto passou (${v.t.replace(/\s+/g, ' ').slice(0, 90)})`);
   ok(v.merc < 2500 && !/2\.[5-9]\d\d/.test(v.al), `o mercado da viagem não conta no mercado de casa (${Math.round(v.merc)})`);
   // conta fixa lançada à mão: pergunta e, no "É a mesma", para de contar duas vezes
   const n0 = await p.evaluate(async () => { const T = window.__T; await T.put(T.COLS.fixos, 'aud-fx', {ativo:true, inicio:'2026-11', tipo:'despesa', desc:'Robô (assinatura)', valor:114.4, cat:'Assinaturas', dia:25, meio:'credito', cartaoId:'azul'});
@@ -1666,7 +1690,7 @@ async function auditoriaDez(b) {
     secao('Lançar sozinho pelas notificações'); await capturaBanco(b);
     secao('WhatsApp: entender a frase'); await whatsFrase();
     secao('Layout novo: saldos e Posso comprar'); await possoComprar(b);
-    secao('Layout novo: calendário, cartões, ranking, 50/30/20, WhatsApp e transferência'); await layoutNovo2(b);
+    secao('Calendário, cartões, ranking, 50/30/20, WhatsApp e transferência'); await telasMesAno(b);
     secao('Várias contas: soma, conta pelo nome, carteira de dinheiro e quanto transferir'); await variasContas(b);
     secao('Lançamentos: compra cancelada, várias para um cartão, cartão novo no meio'); await lancExtras(b);
     secao('Lembretes: fatura 1 dia antes (Já paguei) e entrada do dia (Caiu)'); await lembretesApp(b);
