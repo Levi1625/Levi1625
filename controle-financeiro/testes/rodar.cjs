@@ -672,6 +672,49 @@ async function viagemControle(b) {
   ok(!erros.length, `viagem: sem erro na página${erros.length ? ' → ' + erros[0] : ''}`); await p.close();
 }
 
+// 3p-2) Viagem andando: linha aberta segue prevista pela média, mesmo que tenha passado; encerrada não; reabrir pergunta o valor com a média ao lado
+async function viagemPrevisao(b) {
+  const {p, erros} = await abrir(b, '2026-11-22'), esp = ms => p.waitForTimeout(ms);
+  await p.evaluate(async () => { const T = window.__T, L = (valor, data, objItem, meio = 'pix') => T.criarLanc({tipo:'despesa', valor, desc:'Gasto ' + objItem, cat:'Viagens', data, meio, nparc:1, objId:'ob-pv', objItem});
+    await T.S.db.doc('objetivos/ob-pv').set({nome:'Sertão (12/11 a 01/12)', tipo:'viagem', alvo:'2026-11', status:'ativo', passos:[], movs:[], itens:[
+      {id:'alm', cat:'Almoço e janta', prev:500, meio:'va', quando:'todo dia'}, {id:'cafe', cat:'Café da manhã', prev:400, meio:'va', quando:'todo dia'}, {id:'ceia', cat:'Ceia', prev:300, meio:'va', quando:'30/11'},
+      {id:'roupa', cat:'Roupas', prev:200, quando:'14/11'}, {id:'praia', cat:'Praia', prev:300, quando:'domingos 15 e 29/11'}, {id:'pres', cat:'Presentes', prev:100, quando:'quando der'}, {id:'pass', cat:'Passagem', prev:600, quando:'10/11', fechado:true}]});
+    await L(500, '2026-11-13', 'alm', 'va'); await L(400, '2026-11-20', 'alm', 'va'); await L(50, '2026-11-22', 'alm', 'va'); await L(100, '2026-11-15', 'cafe', 'va'); await L(300, '2026-11-14', 'roupa'); await L(180, '2026-11-15', 'praia'); await L(500, '2026-11-10', 'pass'); });
+  await esp(500);
+  const ler = () => p.evaluate(() => { const T = window.__T, o = T.S.objs.find(x => x.id === 'ob-pv'), P = T.prevItens(o), v = {}; Object.keys(P).forEach(k => v[k] = Math.round(P[k].v)); const G = ['2026-11', '2026-12'].flatMap(m => T.projMes(m).linhas.filter(l => /Sertão/.test(l.cat)));
+    return {v, soma:Object.values(P).reduce((a, x) => a + x.v, 0), resta:T.objRestante(o), pode:T.objResumo(o).pode, proj:G.reduce((a, l) => a + l.v, 0), vale:T.valeViagem(o).segs.reduce((a, s) => a + s.precisa, 0), fim:T.fluxo()[1].livre}; });
+  const a = await ler();
+  // 10 dias antes de hoje: almoço 900 ÷ 10 = 90 por dia × 10 dias (hoje até 01/12), menos os 50 de hoje = 850; café 10 × 10 = 100; roupas 30 × 10 = 300
+  ok(a.v.alm === 850 && a.v.cafe === 100 && a.v.roupa === 300, `linha aberta segue prevista pela média, mesmo tendo passado do planejado (almoço ${a.v.alm}, café ${a.v.cafe}, roupas ${a.v.roupa})`);
+  ok(a.v.praia === 180 && a.v.ceia === 300 && a.v.pres === 100, `com datas certas, a média é por vez (praia ${a.v.praia}); sem gasto ainda, vale o planejado dela, sem cobrir as outras (ceia ${a.v.ceia}, presentes ${a.v.pres})`);
+  ok(a.v.pass === 0, 'linha encerrada não prevê nada');
+  ok([a.resta, a.pode, a.proj].every(x => Math.abs(x - a.soma) < 0.6) && Math.abs(a.vale - 1250) < 0.6, `a mesma previsão no Guia, na projeção e no vale (${Math.round(a.soma)} = ${Math.round(a.proj)}; do vale ${Math.round(a.vale)})`);
+  await ir(p, '#contas'); await ir(p, '#inicio');
+  const hz = (await p.evaluate(() => document.getElementById('viagemHoje').innerText)).replace(/\s+/g, ' ');
+  ok(/Plano R\$\s*2\.400 Já saiu − R\$\s*2\.030 Ainda previsto 6 − R\$\s*1\.830 Vai passar do plano − R\$\s*1\.460/.test(hz) && /1 linha já passou da data/.test(hz), `Hoje: plano − já saiu − ainda previsto, em linhas que somam (${hz.slice(0, 130)})`);
+  const guia = () => p.evaluate(() => { const b = document.createElement('button'); b.dataset.a = 'objGuia'; b.dataset.id = 'ob-pv'; document.body.appendChild(b); b.click(); b.remove(); });
+  await guia(); await esp(300);
+  ok(/média de R\$\s*90 por dia, até 1 de dez/.test((await p.evaluate(() => document.querySelector('#sheet').innerText)).replace(/\u00a0/g, ' ')), 'o Guia diz de onde vem o número da linha');
+  await p.click('#vgAcabou [data-a="fecharItem"][data-i="roupa"]'); await esp(700);
+  const f = await ler();
+  ok(f.v.roupa === 0 && Math.abs(f.fim - a.fim - 300) < 1, `encerrar uma linha que passou do planejado tira só ela da previsão (fim do mês seguinte ${Math.round(a.fim)} → ${Math.round(f.fim)})`);
+  // reabrir: pergunta o valor, com a média ao lado
+  await p.click('#sheet .gi [data-a="fecharItem"][data-i="roupa"]'); await esp(300);
+  const sh = (await p.evaluate(() => document.querySelector('#sheet').innerText)).replace(/\s+/g, ' ');
+  ok(/Reabrir: Roupas/.test(sh) && /Pela média \(R\$\s*30 por dia\) \+ R\$\s*300/.test(sh) && /Usar a média \(R\$\s*300\)/.test(sh) && (await ler()).v.roupa === 0, 'reabrir pergunta quanto vai gastar e mostra a média (nada muda antes de salvar)');
+  await p.selectOption('#sheet [name="q"]', 'total'); await p.fill('#sheet [name="v"]', '380'); await p.click('#sheet button[type="submit"]'); await esp(700);
+  ok((await ler()).v.roupa === 80, 'valor no total (380, com 300 já gastos): ainda previsto 80');
+  await p.evaluate(() => window.__T.criarLanc({tipo:'despesa', valor:30, desc:'Meia', cat:'Viagens', data:'2026-11-22', meio:'pix', nparc:1, objId:'ob-pv', objItem:'roupa'})); await esp(400);
+  ok((await ler()).v.roupa === 50, 'o que sai depois desconta do valor que a pessoa pôs');
+  // editar o plano não reabre a linha encerrada nem perde o valor posto
+  await p.evaluate(() => { const b = document.createElement('button'); b.dataset.a = 'editObj'; b.dataset.id = 'ob-pv'; document.body.appendChild(b); b.click(); b.remove(); }); await esp(300);
+  await p.click('#sheet form[data-f="obj"] button[type="submit"]'); await esp(600);
+  const e = await ler(); ok(e.v.pass === 0 && e.v.roupa === 50, `editar o plano mantém as linhas encerradas e os valores postos (${e.v.pass}, ${e.v.roupa})`);
+  await guia(); await esp(300); await p.click('#sheet .gi [data-a="projItem"][data-i="roupa"]'); await esp(300); await p.click('#sheet [data-a="projItemMedia"]'); await esp(700);
+  ok((await ler()).v.roupa === 270, 'Usar a média volta para a média (30 por dia, menos os 30 de hoje)');
+  ok(!erros.length, `previsão da viagem: sem erro na página${erros.length ? ' → ' + erros[0] : ''}`); await p.close();
+}
+
 // 3q) Viagem: o Mês mostra o que sai da conta (vale e fatura ao lado); a linha do Hoje aparece uma semana antes; Ajuda e "Ver resultado"
 async function viagemAvisos(b) {
   const {p, erros} = await abrir(b, '2026-11-22');
@@ -1673,6 +1716,7 @@ async function auditoriaDez(b) {
     secao('Mês e Ano: o mesmo dinheiro a mais'); await mesmoDinheiro(b);
     secao('Controle da viagem e calendário por dia'); await viagemControle(b);
     secao('Viagem no Mês, uma semana antes, Ajuda e resultado'); await viagemAvisos(b);
+    secao('Viagem: previsão das linhas abertas'); await viagemPrevisao(b);
     secao('Trocar minha senha'); await trocarSenha(b);
     secao('Olhinho esconde os valores'); await olhinho(b);
     secao('Linha da viagem de cada gasto'); await linhasViagem(b);
