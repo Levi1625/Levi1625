@@ -172,7 +172,7 @@ async function hojeClara(b) {
   const le = () => p.evaluate(() => { const T = window.__T; T.render(); const sec = document.getElementById('faltaGastar'), DD = T.diaDiaBase(), g = T.podeGastar();
     const rows = sec ? [...sec.querySelectorAll('.lw')].map(w => ({g:w.dataset.g, t:w.querySelector('.t1').textContent, s:w.querySelector('.t2').textContent, v:+w.querySelector('.am').textContent.replace(/\D/g, ''), manter:!!w.querySelector('[data-a="projManter"]')})) : [];
     const n2 = ['.topo [data-cnt=pode]', '.ctz[data-k=va]'].map(q => (document.querySelector(q) || {}).innerText || '');
-    return {dd:rows.filter(r => r.g === 'dia'), com:rows.filter(r => r.g === 'com'), rows, txt:sec ? sec.innerText : '', hero:(document.querySelector('.topo') || {}).innerText || '', main:document.querySelector('main').innerText, n2,
+    return {dd:rows.filter(r => r.g === 'dia'), com:rows.filter(r => r.g === 'com'), rows, txt:sec ? sec.innerText : '', hero:(document.querySelector('.topo') || {}).innerText || '', fr:(document.getElementById('fraseHoje') || {}).innerText || '', main:document.querySelector('main').innerText, n2,
       total:g.total, porDia:g.porDia, dias:g.dias, livre:g.livre, pior:g.pior, lim:g.limCaixa, pdc:g.porDiaCaixa, livre1:g.pj.livre1, DD, CM:T.comidaMes(T.ymNow()), aj:T.ajusteMes(T.ymNow()),
       nAv:document.querySelectorAll('#aviso1 .av1').length, mais:!!document.querySelector('[data-a="avisosTodos"]'), av:T.avisosHoje(T.ymNow()).map(a => ({h:a.h, ap:!!a.ap})), ap:T.proxAperto()}; });
   const soma = a => a.reduce((t, x) => t + x.v, 0), gasta = (o, data) => p.evaluate(async ([o, data]) => { const T = window.__T; await T.criarLanc({tipo:'despesa', data:data || T.hoje(), meio:'pix', nparc:1, ...o}); }, [o, data || null]);
@@ -222,10 +222,10 @@ async function hojeClara(b) {
   // a conta até o dinheiro cair: vira frase, não muda o número
   await cfg({saldo:{...(await p.evaluate(() => window.__T.S.cfg.saldo)), v:(await p.evaluate(() => window.__T.S.cfg.saldo.v)) - (v.livre1 - 60)}}); await p.waitForTimeout(250);
   const l = await le();
-  ok(l.lim && Math.abs(l.porDia - l.total / l.dias) < 0.01 && /a conta aguenta R\$\s*[\d.]+ por dia/.test(l.hero), `pouco dinheiro até o salário: o por dia continua ${Math.round(l.porDia)} e a frase diz que a conta aguenta ${Math.round(l.pdc)} por dia`);
+  ok(l.lim && Math.abs(l.porDia - l.total / l.dias) < 0.01 && /a conta aguenta R\$\s*[\d.]+ por dia/.test(l.fr) && !/aguenta/.test(l.hero), `pouco dinheiro até o salário: o por dia continua ${Math.round(l.porDia)} e a frase diz que a conta aguenta ${Math.round(l.pdc)} por dia`);
   await cfg({saldo:{...(await p.evaluate(() => window.__T.S.cfg.saldo)), v:(await p.evaluate(() => window.__T.S.cfg.saldo.v)) - 200}}); await p.waitForTimeout(250);
   const n = await le();
-  ok(n.livre1 < 0 && /Pode gastar até/.test(n.hero) && /a conta não fecha: faltam R\$/.test(n.hero) && !/Segure/.test(n.hero), 'conta que não fecha até o salário: o pode gastar continua no topo e o aviso vira frase');
+  ok(n.livre1 < 0 && /Pode gastar até/.test(n.hero) && /a conta não fecha: faltam R\$/.test(n.fr) && !/Segure|não fecha/.test(n.hero), 'conta que não fecha até o salário: o pode gastar continua no topo e o aviso vira frase');
   await cfg({saldo:{...(await p.evaluate(() => window.__T.S.cfg.saldo)), v:2200}}); await p.waitForTimeout(250);
   // próximo aperto: dezembro precisa de mais do que novembro deixa
   const f0 = await p.evaluate(() => { const T = window.__T; return {livre:T.fluxo()[0].livre, folga:T.folgaInfo(T.ymNow()).v}; });
@@ -233,7 +233,7 @@ async function hojeClara(b) {
   const z = await le(), cv = await p.evaluate(() => { const T = window.__T; return {livre:T.fluxo()[0].livre, f:T.folgaInfo(T.ymNow())}; });
   ok(z.ap && z.ap.m === '2026-12' && Math.abs(z.ap.falta - (cv.f.v - cv.livre)) < 0.6 && z.ap.falta > 250, `próximo aperto em dez: faltam ${z.ap ? Math.round(z.ap.falta) : '?'} até o dinheiro entrar`);
   ok(z.ap && cv.livre + cv.f.curva[z.ap.dia - 1] < 0 && (z.ap.dia === 1 || cv.livre + cv.f.curva[z.ap.dia - 2] >= -0.5), `o dia do aperto é o dia em que a conta zera (${z.ap && z.ap.dia})`);
-  ok(/Próximo aperto, \d+ de dez(: saem [^.]+)?\. Faltam R\$\s*[\d.]+ na conta até o dinheiro entrar/.test(z.hero) && !z.av.some(x => x.ap), `a frase do topo é o próximo aperto, com o que sai antes (${(z.hero.match(/Próximo aperto[^\n]*/) || [''])[0]})`);
+  ok(!/aperto|Faltam/.test(z.hero) && /Para cobrir os R\$\s*[\d.]+: /.test(z.fr) && /Falta no dia \d+/.test(z.main) && !z.av.some(x => x.ap), `o topo fica sem alerta; o aperto e como cobrir ficam em "Seu dinheiro até entrar mais" (${z.fr})`);
   // Como calculei em cartões (cabe no celular)
   await p.locator('[data-a="porDiaDet"]').first().click(); await p.waitForTimeout(300);
   const det = await p.evaluate(() => ({t:document.body.innerText, n:document.querySelectorAll('.cc-row').length, larg:Math.max(...[...document.querySelectorAll('.cc-row')].map(e => e.scrollWidth - e.clientWidth))}));
@@ -695,7 +695,16 @@ async function viagemPrevisao(b) {
   const guia = () => p.evaluate(() => { const b = document.createElement('button'); b.dataset.a = 'objGuia'; b.dataset.id = 'ob-pv'; document.body.appendChild(b); b.click(); b.remove(); });
   await guia(); await esp(300);
   ok(/média de R\$\s*90 por dia, até 1 de dez/.test((await p.evaluate(() => document.querySelector('#sheet').innerText)).replace(/\u00a0/g, ' ')), 'o Guia diz de onde vem o número da linha');
-  await p.click('#vgAcabou [data-a="fecharItem"][data-i="roupa"]'); await esp(700);
+  // descer no Guia: nem a sincronização nem encerrar uma linha levam de volta ao começo
+  const pos = () => p.evaluate(() => { const x = document.querySelector('#sheet .sh-panel'), d = x.querySelector('details'); return {t:Math.round(x.scrollTop), max:x.scrollHeight - x.clientHeight, aberta:!!(d && d.open)}; });
+  await p.evaluate(() => { const x = document.querySelector('#sheet .sh-panel'); x.querySelector('details').open = true; x.scrollTop = 420; }); const p0 = await pos();
+  await p.evaluate(() => { document.querySelector('#sheet .gi').dataset.marca = '1'; window.__T.render(); }); await esp(400);
+  const igual = await p.evaluate(() => !!document.querySelector('#sheet .gi[data-marca]')), p1 = await pos();
+  await p.evaluate(() => window.__T.criarLanc({tipo:'despesa', valor:1, desc:'Bala', cat:'Viagens', data:'2026-11-22', meio:'pix', nparc:1, objId:'ob-pv', objItem:'pres'})); await esp(500); const p2 = await pos();
+  await p.evaluate(async () => { const T = window.__T, l = T.S.lanc.find(x => x.desc === 'Bala'); await T.S.db.doc('lanc/' + l.id).delete(); }); await esp(400);
+  ok(p0.t === 420 && igual && p1.t === 420 && p2.t === 420 && p2.aberta, `o Guia aberto não pula para o começo quando o app sincroniza (${p0.t} → ${p1.t} → ${p2.t})`);
+  await p.evaluate(() => document.querySelector('#vgAcabou [data-a="fecharItem"][data-i="roupa"]').click()); await esp(900); const p3 = await pos();
+  ok(p3.t === Math.min(420, p3.max) && p3.t > 200, `encerrar uma linha deixa o Guia onde estava (${p3.t})`);
   const f = await ler();
   ok(f.v.roupa === 0 && Math.abs(f.fim - a.fim - 300) < 1, `encerrar uma linha que passou do planejado tira só ela da previsão (fim do mês seguinte ${Math.round(a.fim)} → ${Math.round(f.fim)})`);
   // reabrir: pergunta o valor, com a média ao lado
@@ -703,6 +712,7 @@ async function viagemPrevisao(b) {
   const sh = (await p.evaluate(() => document.querySelector('#sheet').innerText)).replace(/\s+/g, ' ');
   ok(/Reabrir: Roupas/.test(sh) && /Pela média \(R\$\s*30 por dia\) \+ R\$\s*300/.test(sh) && /Usar a média \(R\$\s*300\)/.test(sh) && (await ler()).v.roupa === 0, 'reabrir pergunta quanto vai gastar e mostra a média (nada muda antes de salvar)');
   await p.selectOption('#sheet [name="q"]', 'total'); await p.fill('#sheet [name="v"]', '380'); await p.click('#sheet button[type="submit"]'); await esp(700);
+  ok((await pos()).t > 200, 'depois de salvar a previsão, volta ao mesmo lugar do Guia');
   ok((await ler()).v.roupa === 80, 'valor no total (380, com 300 já gastos): ainda previsto 80');
   await p.evaluate(() => window.__T.criarLanc({tipo:'despesa', valor:30, desc:'Meia', cat:'Viagens', data:'2026-11-22', meio:'pix', nparc:1, objId:'ob-pv', objItem:'roupa'})); await esp(400);
   ok((await ler()).v.roupa === 50, 'o que sai depois desconta do valor que a pessoa pôs');
