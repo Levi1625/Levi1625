@@ -807,14 +807,28 @@ function empPagas(e) {
 }
 // Lembretes da Hoje: fatura que vence amanhã (ou hoje, ou venceu há pouco) e não foi marcada paga; dinheiro fixo que já devia ter caído.
 const diaMais = (d, n) => { const x = new Date(d + 'T12:00:00'); x.setDate(x.getDate() + n); return x.toISOString().slice(0, 10); };
+// Conta fixa que já foi lançada à mão sem ligar (ex.: "Claude ia 110" e a assinatura de 114,40): contaria duas vezes. O app pergunta.
+const PAL_COMUM = ['conta', 'pagamento', 'assinatura', 'cartao', 'fatura', 'mensalidade', 'parcela', 'compra', 'para'];
+const palavrasDe = t => norm(t).split(/[^a-z0-9]+/).filter(x => x.length >= 4 && !PAL_COMUM.includes(x));
+function fixosEmDobro() { const M = ymNow(), H = hoje(), usados = new Set(), out = [];
+  const soltos = S.lanc.filter(l => l.tipo !== 'receita' && !l.fixoId && !l.grupo && !l.objId && !l.naoFixo && !l.revisar && l.data && l.data >= diaMais(H, -45) && l.data <= H);
+  [addM(M, -1), M].forEach(mm => fixosAtivos(mm).forEach(f => { if (f.tipo === 'receita' || f.repasse || pagoFixo(f, mm)) return; const d = dataFixo(f, mm), v = valorFixo(f, mm), ps = palavrasDe(f.desc);
+    const c = f.cartaoId && cartao(f.cartaoId); if (c && faturaPaga(c, mesFatura(d, c))) return;
+    const l = soltos.find(l => !usados.has(l.id) && (l.cartaoId || '') === (f.cartaoId || '') && !isVA(l) && Math.abs(ddiff(l.data, d)) <= 12 && Math.abs((+l.valor || 0) - v) <= Math.max(2, v * 0.08) && palavrasDe(l.desc).some(x => ps.includes(x)));
+    if (l) { usados.add(l.id); out.push({f, l, m:mm, d, v}); } }));
+  return out; }
+A.fixoIgual = async el => { const l = S.lanc.find(x => x.id === el.dataset.id), f = S.fixos.find(x => x.id === el.dataset.f); if (!l || !f) return; el.disabled = true;
+  try { await put(COLS.lanc, l.id, {...strip(l), fixoId:f.id, refMes:el.dataset.m, cat:f.cat || l.cat}); toast(`${f.desc} de ${ymLabel(el.dataset.m)}: paga com "${l.desc}" (${brl(+l.valor)}). Não conta mais duas vezes.`); } catch (_) { el.disabled = false; } };
+A.fixoOutra = async el => { const l = S.lanc.find(x => x.id === el.dataset.id); if (!l) return; el.disabled = true; try { await put(COLS.lanc, l.id, {...strip(l), naoFixo:true}); toast('Certo: são dois gastos.'); } catch (_) { el.disabled = false; } };
 function lembretesHoje() {
   const H = hoje(), am = diaMais(H, 1), M = ymNow(), out = [];
   S.cartoes.forEach(c => [addM(M, -1), M, addM(M, 1)].forEach(m => { const v = valorFatura(c, m), vd = vencFatura(c, m);
     if (v > 0.5 && !faturaPaga(c, m) && vd <= am && vd >= diaMais(H, -5)) out.push({k:'fatura', c, m, v, d:vd, txt:`Fatura ${c.nome} ${vd === am ? 'vence amanhã' : vd === H ? 'vence hoje' : 'venceu ' + dCurto(vd)}`}); }));
   fixosAtivos(M).forEach(f => { if (f.tipo !== 'receita' || f.repasse || pagoFixo(f, M)) return; const d = dataFixo(f, M);
     if (d <= H && d >= diaMais(H, -5)) out.push({k:'entrada', f, m:M, v:valorFixo(f, M), d, txt:`${f.desc} ${d === H ? 'cai hoje' : 'era para cair ' + dCurto(d)}. Caiu?`}); });
+  const dobro = fixosEmDobro(); dobro.forEach(x => out.push({k:'igual', ...x, txt:`Você lançou "${x.l.desc}" (${brl(+x.l.valor)}) em ${dCurto(x.l.data)}. É a conta fixa ${x.f.desc}?`}));
   // conta fixa (débito automático, boleto ou no cartão) cujo dia já chegou e ninguém confirmou: pergunta se saiu, com o dia e o valor de verdade
-  [addM(M, -1), M].forEach(mm => fixosAtivos(mm).forEach(f => { if (f.tipo === 'receita' || f.repasse || pagoFixo(f, mm)) return; const d = dataFixo(f, mm), c = f.cartaoId && cartao(f.cartaoId);
+  [addM(M, -1), M].forEach(mm => fixosAtivos(mm).forEach(f => { if (f.tipo === 'receita' || f.repasse || pagoFixo(f, mm) || dobro.some(x => x.f === f && x.m === mm)) return; const d = dataFixo(f, mm), c = f.cartaoId && cartao(f.cartaoId);
     if (d > H || (mm < M && d < diaMais(H, -5))) return; if (c && faturaPaga(c, mesFatura(d, c))) return;
     out.push({k:'saida', f, m:mm, v:valorFixo(f, mm), d, txt:`${f.desc}${c ? ` (no ${c.nome})` : ''} ${d === H ? 'sai hoje' : 'era para sair ' + dCurto(d)}. Já saiu?`}); }));
   return out.sort((a, b) => a.d < b.d ? -1 : 1);
@@ -830,7 +844,7 @@ function extratoSemanaHTML() { const e = extratoSemana(); if (!e) return '';
     <div class="row" style="gap:8px;margin-top:8px"><button class="btn sm pri" data-a="importarExtrato" data-orig="conta">Mandar extrato</button><button class="btn sm" data-a="extratoAdiar">Agora não</button></div></section>`; }
 A.extratoAdiar = () => { lsSet('bolso:extratoAdiar', hoje()); render(); };
 function lembretesHTML() { if (soVer()) return ''; const L = lembretesHoje(); if (!L.length) return '';
-  const lin = x => `<div class="row" style="gap:8px;margin-top:6px;align-items:center;flex-wrap:nowrap"><span class="small" style="flex:1;min-width:0">${esc(x.txt)} · <b class="num">${brl(x.v)}</b></span>${x.k === 'fatura' ? `<button class="btn sm pri" data-a="pagarFatura" data-id="${x.c.id}" data-m="${x.m}">Já paguei</button>` : `<button class="btn sm pri" data-a="pagar" data-kind="fixo" data-id="${x.f.id}" data-m="${x.m}">${x.k === 'saida' ? 'Responder' : 'Caiu'}</button>`}</div>`;
+  const lin = x => x.k === 'igual' ? `<div style="margin-top:6px"><p class="small" style="margin:0">${esc(x.txt)}</p><div class="row" style="gap:8px;margin-top:6px"><button class="btn sm pri" data-a="fixoIgual" data-id="${x.l.id}" data-f="${x.f.id}" data-m="${x.m}">É a mesma</button><button class="btn sm" data-a="fixoOutra" data-id="${x.l.id}">São duas</button></div></div>` : `<div class="row" style="gap:8px;margin-top:6px;align-items:center;flex-wrap:nowrap"><span class="small" style="flex:1;min-width:0">${esc(x.txt)} · <b class="num">${brl(x.v)}</b></span>${x.k === 'fatura' ? `<button class="btn sm pri" data-a="pagarFatura" data-id="${x.c.id}" data-m="${x.m}">Já paguei</button>` : `<button class="btn sm pri" data-a="pagar" data-kind="fixo" data-id="${x.f.id}" data-m="${x.m}">${x.k === 'saida' ? 'Responder' : 'Caiu'}</button>`}</div>`;
   const N = 5, mais = L.length - N;
   return `<section class="sec2" id="lembHoje"><b><span class="sino" aria-hidden="true">🔔</span> Lembretes</b>${L.slice(0, N).map(lin).join('')}${mais > 0 ? `<details style="margin-top:6px"><summary class="small lk">Ver mais ${mais}</summary>${L.slice(N).map(lin).join('')}</details>` : ''}</section>`; }
 function pendentesMes(m) {
@@ -841,6 +855,8 @@ function pendentesMes(m) {
 }
 const fatKey = (c, m) => `${c.id}_${m}`;
 const faturaPaga = (c, m) => !!(S.cfg.faturasPagas || {})[fatKey(c, m)];
+// parcela que ainda vai ser paga (a de uma fatura já paga, mesmo adiantada, não é mais dívida)
+const parcAberta = l => l.mes >= ymNow() && !(l.cartaoId && faturaPaga({id:l.cartaoId}, l.mes));
 const dataFixo = (f, m) => `${m}-${pad(diaFixo(f, m))}`;
 function fixosNaFaturaLista(c, fm) { const out = []; [addM(fm, -2), addM(fm, -1), fm].forEach(mm => fixosAtivos(mm).forEach(f => { if (f.cartaoId === c.id && f.tipo !== 'receita' && !pagoFixo(f, mm) && mesFatura(dataFixo(f, mm), c) === fm) out.push({f, mm, v:valorFixo(f, mm)}); })); return out; }
 const fixosNaFatura = (c, fm) => sum(fixosNaFaturaLista(c, fm), x => x.v);
@@ -891,8 +907,8 @@ function resumo(m) {
   const parcD = sum(D.filter(l => (+l.nparc || 1) > 1 && !isFixo(l)));
   const pend = pendentesMes(m);
   const porCat = {}; D.forEach(l => { porCat[l.cat || 'Outros'] = (porCat[l.cat || 'Outros'] || 0) + (+l.valor || 0); });
-  // dia a dia por categoria: mês da compra (no cartão, a compra conta no mês em que foi feita, não no da fatura)
-  const porCatVar = {}; S.lanc.filter(l => mesGasto(l) === m && l.tipo !== 'receita' && !isRep(l) && !isFixo(l)).forEach(l => { porCatVar[l.cat || 'Outros'] = (porCatVar[l.cat || 'Outros'] || 0) + (+l.valor || 0); });
+  // dia a dia por categoria, sem viagens e planos (como na média): mês da compra (no cartão, a compra conta no mês em que foi feita, não no da fatura)
+  const porCatVar = {}; S.lanc.filter(l => mesGasto(l) === m && l.tipo !== 'receita' && !isRep(l) && !isFixo(l) && !l.objId).forEach(l => { porCatVar[l.cat || 'Outros'] = (porCatVar[l.cat || 'Outros'] || 0) + (+l.valor || 0); });
   const porGrupo = {essencial:0, estilo:0, financeiro:0};
   Object.entries(porCat).forEach(([c, v]) => { porGrupo[grupoDe(c)] = (porGrupo[grupoDe(c)] || 0) + v; });
   const vaRec = sum(R.filter(isVARec)) + sum(pend.filter(p => p.tipo === 'receita' && walletRec({cat:p.cat, meio:p.ref.meio}) !== 'conta'));
@@ -1762,11 +1778,12 @@ function vHoje() {
     h += fora;
   }
   // a viagem que está valendo hoje: quanto ainda pode e quanto sobra nos itens de hoje (sem precisar abrir Ano › Guia)
-  { const vh = sh != null ? viagemHoje() : null; if (vh) h += `<section class="sec2" id="viagemHoje"><div class="row" style="gap:8px;align-items:baseline;justify-content:space-between;flex-wrap:nowrap"><b style="min-width:0">✈️ ${esc(vh.nome)}${vh.antes ? ` <span class="small" style="font-weight:600">começa em ${dCurto(vh.ini)}</span>` : ''}</b><span class="small" style="white-space:nowrap">ainda pode <b class="num pos">${brl0(vh.pode)}</b></span></div>
+  { const vh = sh != null ? viagemHoje() : null; if (vh) h += `<section class="sec2" id="viagemHoje"><div class="row" style="gap:8px;align-items:baseline;justify-content:space-between;flex-wrap:nowrap"><b style="min-width:0">✈️ ${esc(vh.nome)}${vh.antes ? ` <span class="small" style="font-weight:600">começa em ${dCurto(vh.ini)}</span>` : ''}</b><span class="small" style="white-space:nowrap">${vh.passou ? `passou <b class="num neg">${brl0(vh.passou)}</b>` : `ainda pode <b class="num pos">${brl0(vh.pode)}</b>`}</span></div>
+    ${vh.passou ? `<p class="small" style="margin:4px 0 0">O total já passou do plano.${vh.pode > 0 ? ` Ainda previsto: ${vh.fontes.map(([k, v]) => `${esc(k)} <b class="num">${brl0(v)}</b>`).join(' · ')}.` : ''}</p>` : ''}
     ${vh.hoje.length ? `<p class="small" style="margin:4px 0 0">Hoje: ${vh.hoje.map(x => `${esc(x.n)} <b class="num">${brl0(x.v)}</b>${x.f !== 'conta' ? ` <span class="muted">(${x.f})</span>` : ''}`).join(' · ')}</p>` : vh.prox ? `<p class="small muted" style="margin:4px 0 0">Próximo: ${esc(vh.prox.n)} em ${dCurto(vh.prox.d)} (${brl0(vh.prox.v)})</p>` : ''}
     <div class="row" style="gap:6px;margin-top:8px;flex-wrap:wrap"><button class="btn sm" data-a="objGuia" data-id="${vh.o.id}">Guia</button>${soVer() ? '' : `<button class="btn sm" data-a="gastoObj" data-id="${vh.o.id}">Lançar gasto</button>`}</div></section>`; }
   // quem ainda não sabe quanto gastar por mês: o app calcula pelo que entra e sai
-  { const pgT = sh != null ? podeGastar() : null; if (pgT && !soVer() && tetoDia() == null && pgT.DD.proj < 0.5) h += `<section class="sec2" id="tetoConvite"><b>Quanto dá para gastar por mês?</b><p class="small" style="margin:4px 0 8px">O app calcula pelo que entra, menos as contas fixas, as parcelas, a comida e o que você quer guardar. Cadastre as contas fixas antes.</p><div class="row" style="gap:8px;flex-wrap:wrap"><button class="btn sm pri" data-a="tetoCalc">Calcular quanto posso gastar</button><button class="btn sm" data-a="onbFixos">Contas fixas</button></div></section>`; }
+  { const pgT = sh != null ? podeGastar() : null; if (pgT && !soVer() && tetoDia() == null && pgT.DD.proj < 0.5 && sum(Object.values(mediaPool(ymNow())), v => v) < 0.5) h += `<section class="sec2" id="tetoConvite"><b>Quanto dá para gastar por mês?</b><p class="small" style="margin:4px 0 8px">O app calcula pelo que entra, menos as contas fixas, as parcelas, a comida e o que você quer guardar. Cadastre as contas fixas antes.</p><div class="row" style="gap:8px;flex-wrap:wrap"><button class="btn sm pri" data-a="tetoCalc">Calcular quanto posso gastar</button><button class="btn sm" data-a="onbFixos">Contas fixas</button></div></section>`; }
   // primeira vez no app instalado: oferece a senha de 4 números para este aparelho (uma vez)
   if (window.__casa && sh != null && !pinGet() && !pinRecusado()) h += `<section class="sec2" id="pinOferta" style="display:flex;gap:12px;align-items:center;flex-wrap:wrap"><span class="cic" style="background:var(--hero);color:var(--mint)">${svgI('cofre', 18)}</span><span style="flex:1 1 180px" class="small"><b>Proteger o app neste aparelho?</b> Uma senha de 4 números para abrir (os seus números ficam no celular).</span><span class="row" style="gap:6px;margin-left:auto"><button class="btn sm" data-a="pinNao">Agora não</button><button class="btn sm pri" data-a="pinToggle">Criar senha</button></span></section>`;
   // um aviso só, logo abaixo do topo (o mais importante); os outros num toque. Guardar para os planos fica na tela Planos.
@@ -2024,7 +2041,7 @@ function viagemHoje(T = hoje()) {
     const doDia = d => its.filter(it => (DV.itens[it.id] || DV.sem).datas.some(z => z.d === d)).map(it => ({n:String(it.cat).replace(/\s*\(.*\)\s*$/, ''), v:Math.round(TT[it.id].teto - TT[it.id].gasto), f:(it.meio === 'va' || it.meio === 'vr') ? 'vale' : /^cc:/.test(it.meio || '') ? 'cartão' : 'conta'})).sort((a, b) => b.v - a.v).slice(0, 3);
     const prox = its.flatMap(it => (DV.itens[it.id] || {datas:[]}).datas.filter(z => z.d > T && (DV.itens[it.id] || {}).modo === 'data').map(z => ({d:z.d, n:String(it.cat).replace(/\s*\(.*\)\s*$/, ''), v:Math.round(TT[it.id].teto - TT[it.id].gasto)}))).sort((a, b) => a.d.localeCompare(b.d))[0] || null;
     const dias = []; for (let i = 0, d = T; i < 7 && d <= DV.per[1]; i++, d = maisDia(d, 1)) { const x = doDia(d); if (x.length) dias.push({d, its:x}); }
-    return {o, nome:nomeObj(o), pode:Math.round(R.pode), hoje:doDia(T), prox, dias, ini:DV.per[0], antes:T < DV.per[0]}; }
+    return {o, nome:nomeObj(o), pode:Math.round(R.pode), passou:R.sobra < -0.5 ? Math.round(-R.sobra) : 0, fontes:Object.entries(R.porFonte).filter(x => x[1] > 0.5), hoje:doDia(T), prox, dias, ini:DV.per[0], antes:T < DV.per[0]}; }
   return null;
 }
 // Os gastos de uma viagem no calendário do mês: o que tem dia certo cai no dia (juntando os itens do mesmo dia);
@@ -2793,7 +2810,7 @@ function resumoWhats0() {
     passou:[...g.DD.lista.filter(x => x.passou > 0.5).map(x => ({c:nomeDia(x.c), v:Math.round(x.passou)})), ...g.CM.lista.filter(x => x.passou > 0.5).map(x => ({c:x.c, v:Math.round(x.passou)}))].slice(0, 3),
     aperto:pj.livre1 != null && pj.livre1 < 0 ? `Até ${dCurto(pj.P1)} a conta não fecha: faltam ${brl0(-pj.livre1)}.` : ap ? apertoTxt(ap) : null,
     falta:g.livre < -0.5 ? `Falta ${brl0(-g.livre)} em ${ymLabel(g.pior)} (tirando tudo).` : null,
-    viagem:(() => { const vh = viagemHoje(); return vh ? {nome:vh.nome, pode:vh.pode, ini:vh.ini, dias:vh.dias.map(x => ({d:x.d, its:x.its.map(y => ({n:y.n, v:y.v, f:y.f}))})), fim:diasViagem(vh.o).per[1]} : null; })()};
+    viagem:(() => { const vh = viagemHoje(); return vh ? {nome:vh.nome, pode:vh.pode, ...(vh.passou ? {passou:vh.passou} : {}), ini:vh.ini, dias:vh.dias.map(x => ({d:x.d, its:x.its.map(y => ({n:y.n, v:y.v, f:y.f}))})), fim:diasViagem(vh.o).per[1]} : null; })()};
 }
 function sincResumoWhats() {
   if (soVer() || !window.__casa || !S.cfg) return;
@@ -3611,12 +3628,12 @@ function vCartoes() {
   // parcelamentos
   const grupos = {};
   S.lanc.filter(l => l.grupo).forEach(l => { (grupos[l.grupo] = grupos[l.grupo] || []).push(l); });
-  const ativos = Object.values(grupos).filter(g => g.some(l => l.mes >= ymNow())).map(g => {
+  const ativos = Object.values(grupos).filter(g => g.some(parcAberta)).map(g => {
     g.sort((a, b) => a.parc - b.parc);
     const f = g[0]; const fim = g[g.length - 1].mes;
-    const pagas = g.filter(l => l.mes < ymNow()).length;
-    const rest = sum(g.filter(l => l.mes >= ymNow()));
-    const px = g.find(l => l.mes >= ymNow());
+    const pagas = g.filter(l => !parcAberta(l)).length;
+    const rest = sum(g.filter(parcAberta));
+    const px = g.find(parcAberta);
     return {f, fim, pagas, rest, n:f.nparc, vp:px ? px.valor : f.valor, total:f.total || sum(g), prox:px ? px.parc : f.nparc};
   }).sort((a, b) => a.fim.localeCompare(b.fim));
   const totMes = sum(ativos, a => a.vp);
@@ -3671,8 +3688,10 @@ function vInvest() {
   const tot = sum(S.inv, saldoInv);
   const movAno = t => sum(S.inv.flatMap(i => (i.movs || []).filter(mv => mv.t === t && (mv.d || '').startsWith(ano))), mv => mv.v);
   const reserva = sum(S.inv.filter(i => i.tipo === 'Reserva de emergência'), saldoInv);
-  const custo = mediaCat(addM(ymNow(), 1)).desp || resumo(ymNow()).desp;
-  const dividas = sum(S.emps.filter(e => e.direcao !== 'receber'), e => Math.max(0, (+e.n - empPagas(e))) * (+e.parcela || 0)) + sum(S.lanc.filter(l => l.grupo && l.mes > ymNow()));
+  // custo de vida: média dos 3 últimos meses fechados, sem viagens e planos
+  const gastoCasa = m => sum(S.lanc.filter(l => l.mes === m && l.tipo !== 'receita' && !isRep(l) && !l.objId)), fech = [1, 2, 3].map(i => gastoCasa(addM(ymNow(), -i))).filter(v => v > 0);
+  const custo = fech.length ? sum(fech, v => v) / fech.length : gastoCasa(ymNow());
+  const dividas = sum(S.emps.filter(e => e.direcao !== 'receber'), e => Math.max(0, (+e.n - empPagas(e))) * (+e.parcela || 0)) + sum(S.lanc.filter(l => l.grupo && l.tipo !== 'receita' && l.mes > ymNow() && parcAberta(l)));
   const objG = sum(S.objs, objGuardado);
   let h = header('Investimentos e reservas', 'Dinheiro guardado', '') + exBanner();
   h += `<div class="kpis"><div class="kpi"><div class="eyebrow">Total investido</div><div class="v" style="color:var(--g-fut)">${brl(tot)}</div><div class="s">+ ${brl(objG)} separado em objetivos</div></div>
@@ -3681,7 +3700,7 @@ function vInvest() {
     <div class="kpi"><div class="eyebrow">Ainda a pagar</div><div class="v">${brl(dividas)}</div><div class="s">parcelas de cartão e empréstimos dos próximos meses (já estão na projeção)</div></div></div>`;
   if (custo > 0) {
     const alvo = custo * 6, s = reserva / alvo;
-    h += `<section class="card" style="margin-bottom:16px"><div class="card-h"><div><h2>Reserva de emergência</h2><p>Meta: 6 meses do seu custo de vida (${brl(custo)}/mês)</p></div><span class="pill ${s >= 1 ? 'ok' : 'pend'}">${(reserva / custo).toLocaleString('pt-BR', {maximumFractionDigits:1})} meses</span></div>
+    h += `<section class="card" style="margin-bottom:16px"><div class="card-h"><div><h2>Reserva de emergência</h2><p>Meta: 6 meses do seu custo de vida (${brl(custo)}/mês, sem viagens e planos)</p></div><span class="pill ${s >= 1 ? 'ok' : 'pend'}">${(reserva / custo).toLocaleString('pt-BR', {maximumFractionDigits:1})} meses</span></div>
       <div class="prog"><span style="width:${clamp(s * 100, 0, 100)}%;background:var(--g-fut)"></span></div><p class="small muted" style="margin-top:6px">${brl(reserva)} de ${brl(alvo)}${s < 1 ? ` · faltam ${brl(alvo - reserva)}` : ' · meta atingida'}</p></section>`;
   }
   h += `<div class="row" style="margin-bottom:14px"><button class="btn pri" data-a="novoInv">+ Nova conta / investimento</button></div>`;
@@ -3808,7 +3827,9 @@ function projMes0(m, hv = histVar(), semObj = false, soCred = false) {
   // Gasto planejado no crédito (dia a dia e viagens) vai para a fatura: fica guardado para o mês em que a fatura vence.
   const add = (cat, lugar, v, desc, tipo, ex) => { if (!(v > 0)) return; if ((tipo === 'previsto' || tipo === 'objetivo') && /^Crédito /.test(lugar)) { credPlan.push({cat, lugar, v, desc, tipo, ...(ex || {})}); return; } add0(cat, lugar, v, desc, tipo, ex); };
   S.lanc.forEach(l => { if (l.mes === m && l.tipo === 'receita' && !isRep(l)) W[walletRec(l)].e += +l.valor || 0; });
-  S.lanc.filter(l => l.mes === m && l.tipo !== 'receita' && !isRep(l)).forEach(l => add(l.cat || 'Outros', lugarDe(l), +l.valor || 0, l.desc, l.grupo ? 'parcela' : isFixo(l) ? 'fixo' : 'lançado'));
+  // mês à frente: fatura já paga (adiantada) não sai de novo; repasse no cartão sai, porque a fatura é paga inteira (igual ao calendário do Mês)
+  const naFatura = l => m > ymNow() && l.cartaoId && cartao(l.cartaoId);
+  S.lanc.filter(l => l.mes === m && l.tipo !== 'receita' && (naFatura(l) ? !faturaPaga(cartao(l.cartaoId), m) : !isRep(l))).forEach(l => add(l.cat || 'Outros', lugarDe(l), +l.valor || 0, l.desc, l.grupo ? 'parcela' : isFixo(l) ? 'fixo' : 'lançado'));
   let rec = sum(S.lanc.filter(l => l.mes === m && l.tipo === 'receita' && !isRep(l)));
   const recVA = sum(S.lanc.filter(l => l.mes === m && isVARec(l)));
   let recPrev = 0, recPrevVA = 0;
@@ -3844,7 +3865,7 @@ function projMes0(m, hv = histVar(), semObj = false, soCred = false) {
     const its = o.itens || [], TT = objTetos(o), rem = its.map(it => { const t = TT[it.id]; return t && !t.fechado ? Math.max(0, t.teto - t.gasto) : 0; }), tr = sum(rem, x => x);
     const DV = ehViagem(o) ? diasViagem(o) : null, fr = x => DV ? fracMes(x, m) : 1;
     if (!tr) { const f = fr(DV && DV.sem); if (f > 0) add('Objetivo: ' + o.nome, 'Objetivo (' + o.nome + ')', need * f, o.nome, 'objetivo', {oid:o.id}); }
-    else its.forEach((it, i) => { const f = fr(DV && DV.itens[it.id]); if (f > 0) add('Objetivo: ' + o.nome, it.meio ? lugarMeio(it.meio) : 'Objetivo (' + o.nome + ')', need * rem[i] / tr * f, `${o.nome}: ${it.cat}`, 'objetivo', {oid:o.id, iid:it.id}); }); });
+    else its.forEach((it, i) => { const f = fr(DV && DV.itens[it.id]); if (f > 0) add('Objetivo: ' + o.nome, it.meio ? lugarMeio(it.meio) : 'Objetivo (' + o.nome + ')', need * rem[i] / tr * f, `${o.nome}: ${it.cat}`, 'objetivo', {oid:o.id, iid:it.id, dts:DV && DV.itens[it.id] ? DV.itens[it.id].datas.filter(z => diaReal(z.d).slice(0, 7) === m) : null}); }); });
   // Usar parte da caixinha no mesmo mês em que ela é formada (ex.: reserva do carro em jan): guarda menos, não é "entrada".
   // Se a caixinha não recebe nada no mês, o dinheiro volta da caixinha para a conta (entrada "Tirar da caixinha").
   usos.forEach(u => { let rest = u.v; linhas.filter(l => l.tipo === 'objetivo' && l.cat === 'Objetivo: ' + u.o.nome && wl(l.lugar) === 'conta' && !/^Crédito /.test(l.lugar)).forEach(l => { if (rest <= 0) return; const c = Math.min(l.v, rest); l.v -= c; W.conta.s -= c; cats[l.cat] -= c; lug[l.lugar] -= c; rest -= c; l.desc += ` (guarda ${brl0(l.v)}: ${brl0(c)} já vão ${u.para ? 'para ' + u.para : 'ser usados'})`; });
@@ -3852,7 +3873,10 @@ function projMes0(m, hv = histVar(), semObj = false, soCred = false) {
   for (let i = linhas.length - 1; i >= 0; i--) if (!(linhas[i].v > 0.005)) linhas.splice(i, 1);
   const usosR = usos.filter(u => u.v > 0.5); usos.length = 0; usos.push(...usosR);
   if (soCred) return credPlan;
-  if (!passado) S.cartoes.forEach(c => [addM(m, -2), addM(m, -1), m].forEach(pm => { if (pm < ymNow() || mesFatura(pm === ymNow() ? hoje() : `${pm}-15`, c) !== m) return; projMes(pm, hv, semObj, true).filter(l => l.lugar === 'Crédito ' + c.nome).forEach(l => add0(l.cat, l.lugar, l.v, l.desc + (pm !== m ? ` (compras de ${ymLabel(pm)})` : ''), l.tipo)); }));
+  // item de viagem com data: cada dia cai na fatura dele (o que é gasto depois do fechamento vai para a fatura seguinte)
+  if (!passado) S.cartoes.forEach(c => [addM(m, -2), addM(m, -1), m].forEach(pm => { if (pm < ymNow()) return; const geral = mesFatura(pm === ymNow() ? hoje() : `${pm}-15`, c) === m ? 1 : 0;
+    projMes(pm, hv, semObj, true).filter(l => l.lugar === 'Crédito ' + c.nome).forEach(l => { const tp = sum(l.dts || [], z => z.p), q = tp > 0 ? sum(l.dts.filter(z => mesFatura(diaReal(z.d), c) === m), z => z.p) / tp : geral;
+      if (q > 0) add0(l.cat, l.lugar, l.v * q, l.desc + (pm !== m ? ` (compras de ${ymLabel(pm)})` : ''), l.tipo); }); }));
   const desp = sum(linhas, x => x.v), recT = rec + recPrev, recVAT = recVA + recPrevVA;
   const despVA = W.va.s + W.vr.s;
   const sobra = recT - desp, sobraSemVA = (W.conta.e - W.conta.s) - Math.max(0, W.va.s - W.va.e) - Math.max(0, W.vr.s - W.vr.e);
@@ -3988,7 +4012,7 @@ function vAnual() {
   h += `<section class="card" style="margin-bottom:16px"><div class="card-h"><div><h2>Receitas × despesas</h2></div><div class="legend" style="margin:0"><span><i style="background:var(--pos)"></i>Receitas</span><span><i style="background:var(--neg)"></i>Despesas</span></div></div>${svg}</section>`;
   // tabela
   let acc = 0;
-  h += `<section class="card" style="margin-bottom:16px"><div class="card-h"><h2>Fechamento mensal</h2></div><div class="tbl-wrap"><table><thead><tr><th>Mês</th><th>Receitas</th><th>Extras</th><th>Despesas</th><th>Sobra</th><th>% guardado</th><th>Investido</th><th>Saldo acumulado</th></tr></thead><tbody>${rows.map(r => { const s = r.rec - r.desp; acc += s; return `<tr><td><button class="lnk" style="padding:2px 0" data-a="irMes" data-m="${r.m}">${MESL[+r.m.slice(5) - 1]}</button></td><td class="pos">${r.rec ? brl(r.rec) : '—'}</td><td class="muted">${r.extras ? brl(r.extras) : '—'}</td><td>${r.desp ? brl(r.desp) : '—'}</td><td class="${s < 0 ? 'neg' : ''}">${r.rec || r.desp ? brl(s) : '—'}</td><td>${r.rec ? pct(s / r.rec) : '—'}</td><td>${r.guard ? brl(r.guard) : '—'}</td><td class="${acc < 0 ? 'neg' : ''}">${r.rec || r.desp ? brl(acc) : ''}</td></tr>`; }).join('')}<tr class="tot"><td>Total</td><td class="pos">${brl(tR)}</td><td>${brl(tE)}</td><td>${brl(tD)}</td><td>${brl(tR - tD)}</td><td>${tR ? pct((tR - tD) / tR) : '—'}</td><td>${brl(tG)}</td><td></td></tr></tbody></table></div></section>`;
+  h += `<section class="card" style="margin-bottom:16px"><div class="card-h"><h2>Fechamento mensal</h2><p>"Soma das sobras" é só o que entrou menos o que saiu, somado mês a mês (com o vale). O dinheiro na conta está em Hoje.</p></div><div class="tbl-wrap"><table><thead><tr><th>Mês</th><th>Receitas</th><th>Extras</th><th>Despesas</th><th>Sobra</th><th>% guardado</th><th>Investido</th><th>Soma das sobras</th></tr></thead><tbody>${rows.map(r => { const s = r.rec - r.desp; acc += s; return `<tr><td><button class="lnk" style="padding:2px 0" data-a="irMes" data-m="${r.m}">${MESL[+r.m.slice(5) - 1]}</button></td><td class="pos">${r.rec ? brl(r.rec) : '—'}</td><td class="muted">${r.extras ? brl(r.extras) : '—'}</td><td>${r.desp ? brl(r.desp) : '—'}</td><td class="${s < 0 ? 'neg' : ''}">${r.rec || r.desp ? brl(s) : '—'}</td><td>${r.rec ? pct(s / r.rec) : '—'}</td><td>${r.guard ? brl(r.guard) : '—'}</td><td class="${acc < 0 ? 'neg' : ''}">${r.rec || r.desp ? brl(acc) : ''}</td></tr>`; }).join('')}<tr class="tot"><td>Total</td><td class="pos">${brl(tR)}</td><td>${brl(tE)}</td><td>${brl(tD)}</td><td>${brl(tR - tD)}</td><td>${tR ? pct((tR - tD) / tR) : '—'}</td><td>${brl(tG)}</td><td></td></tr></tbody></table></div></section>`;
   // heatmap
   const catTot = {}; rows.forEach(r => Object.entries(r.porCat).forEach(([c, v]) => { catTot[c] = (catTot[c] || 0) + v; }));
   const cats = Object.entries(catTot).sort((a, b) => b[1] - a[1]);
@@ -5033,7 +5057,7 @@ Contas pendentes: ${r.pend.map(p => `${p.desc} ${brl(p.valor)} dia ${p.dia}`).jo
 Cartões: ${fat || 'nenhum'}.
 Próximos meses na conta (sem vales; "fica" = quanto fica na conta no fim do mês, já somando as sobras dos meses anteriores; fica na conta só o que o mês seguinte precisa até o dinheiro entrar, o resto vai para a caixinha; abaixo de zero = cheque especial): ${fluxo().map(x => `${ymLabel(x.m)}: entra ${brl0(x.entra)}, sai ${brl0(x.sai + x.cobre)}, fica ${brl0(x.livre)}${x.nota.length ? ` (${x.nota.join(', ')})` : ''}`).join('; ')}.
 Previsão do dia a dia (quando não há limite): ${baseTxt()}
-Parcelamentos em aberto: ${(() => { const G = {}; S.lanc.filter(l => l.grupo && l.mes >= ymNow()).forEach(l => { (G[l.grupo] = G[l.grupo] || []).push(l); }); return Object.values(G).map(a => { a.sort((x, y) => x.mes.localeCompare(y.mes)); return `${a[0].desc} ${a.length}x de ${brl0(a[0].valor)} (${ymLabel(a[0].mes)} a ${ymLabel(a[a.length - 1].mes)}, ${a[0].cartaoId ? 'crédito ' + (cartao(a[0].cartaoId)?.nome || '') : lugarDe(a[0])})`; }).join('; ') || 'nenhum'; })()}.
+Parcelamentos em aberto: ${(() => { const G = {}; S.lanc.filter(l => l.grupo && parcAberta(l)).forEach(l => { (G[l.grupo] = G[l.grupo] || []).push(l); }); return Object.values(G).map(a => { a.sort((x, y) => x.mes.localeCompare(y.mes)); return `${a[0].desc} ${a.length}x de ${brl0(a[0].valor)} (${ymLabel(a[0].mes)} a ${ymLabel(a[a.length - 1].mes)}, ${a[0].cartaoId ? 'crédito ' + (cartao(a[0].cartaoId)?.nome || '') : lugarDe(a[0])})`; }).join('; ') || 'nenhum'; })()}.
 Contas fixas puladas em meses futuros (pagas por um guardado/objetivo, não saem da conta): ${S.fixos.filter(f => f.tipo !== 'receita' && f.ajustes && Object.entries(f.ajustes).some(([mm, a]) => mm >= ymNow() && a && a.pular)).map(f => `${f.desc} ${brl0(f.valor)} em ${Object.entries(f.ajustes).filter(([mm, a]) => mm >= ymNow() && a && a.pular).map(([mm]) => ymLabel(mm)).join(', ')}`).join('; ') || 'nenhuma'}.
 Saldo na conta hoje: ${saldoHoje() == null ? 'não informado' : brl(saldoHoje())}.${(() => { const pd = r.pend.filter(p => p.tipo === 'despesa' && !isVA(p.ref)), pr = r.pend.filter(p => p.tipo === 'receita' && walletRec({cat:p.cat, meio:p.ref.meio}) === 'conta'); const falta = sum(pd), entra = sum(pr); return ` Ainda falta pagar até o fim de ${ymLong(m)}: ${brl(falta)}${pd.length ? ' (' + pd.map(p => `${p.desc} ${brl(p.valor)} dia ${p.dia}`).join('; ') + ')' : ''}. Ainda vai entrar até o fim do mês: ${brl(entra)}.${saldoHoje() == null ? '' : ` Saldo da conta depois de pagar tudo o que falta do mês (e receber o que falta): ${brl(saldoHoje() - falta + entra)}; sem contar o que ainda vai entrar: ${brl(saldoHoje() - falta)}.`}`; })()}${(() => { const pj = projecao(), g = podeGastar(); return pj.livre1 != null ? ` Na conta, sem as contas até o próximo salário (${pj.P1}): ${brl(pj.livre1)}. Pode gastar de verdade (o que falta do dia a dia do mês FORA COMIDA, na conta ou no cartão; todo gasto lançado já foi descontado; comida tem limite próprio${g ? `, falta ${brl(g.comida || 0)} de comida no mês e sai do vale` : ''}; o que sobrar no fim do mês vai para a caixinha Sobras${g && g.falta ? `, atenção: pelo plano ${ymLabel(g.pior)} fecha em ${brl(g.minL)}; isso NÃO está descontado do pode gastar, a sugestão é guardar ${brl(g.porMesRes)} por mês até lá ou mudar um plano` : g && g.extra ? `, mais ${brl(g.extra)} livres de verdade` : ''}): ${g ? brl(g.total) + ' até ' + g.fim + ' = ' + brl(g.porDia) + '/dia' : ''}. Use este valor por dia quando perguntarem quanto pode gastar.` : ''; })()}
 Investido: ${brl(sum(S.inv, saldoInv))}. Objetivos: ${S.objs.map(o => `${o.nome} (${o.alvo || 'sem data'}): previsto ${brl(objPrevisto(o))}, guardado ${brl(objGuardado(o))}, gasto até agora ${brl(objGasto(o))}${objEntrou(o) > 0.5 ? ` (entrou ${brl(objEntrou(o))} fora do plano)` : ''}; itens: ${(o.itens || []).map(it => `${it.cat} ${brl0(it.prev)}${it.meio ? ' via ' + lugarMeio(it.meio) : ''}`).join(', ')}`).join(' | ') || 'nenhum'}.

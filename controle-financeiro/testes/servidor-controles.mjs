@@ -1,7 +1,7 @@
 // Teste do servidor: um e-mail em mais de um controle (ex.: a parceira vê o controle da família e é dona do controle da casa da mãe).
 // Só e-mails fictícios. Rode com o servidor local num banco novo (pasta temporária), em app/:
 //   npx wrangler@4 pages dev public --d1 DB=bolso-local --persist-to /tmp/bolso-teste --port 8789 --binding EMAILS_PERMITIDOS=dono@teste.com --binding ADMIN_EMAIL=dono@teste.com
-// (para o teste dos lembretes e do WhatsApp, junte --binding LEMBRETES_CHAVE=chave-teste --binding WA_APP_SECRET=segredo-wa --binding WA_TOKEN=tk --binding WA_PHONE_ID=123 --binding WA_VERIFY=verifica --binding WA_API=http://localhost:9998)
+// (para o teste dos lembretes e do WhatsApp, junte --binding LEMBRETES_CHAVE=chave-teste --binding LEMBRETES_EMAIL=dono@teste.com --binding WA_APP_SECRET=segredo-wa --binding WA_TOKEN=tk --binding WA_PHONE_ID=123 --binding WA_VERIFY=verifica --binding WA_API=http://localhost:9998)
 // e depois: node controle-financeiro/testes/servidor-controles.mjs
 const U = process.env.URL_TESTE || 'http://localhost:8789';
 const R = []; const ok = (c, m) => R.push((c ? 'OK   ' : 'ERRO ') + m);

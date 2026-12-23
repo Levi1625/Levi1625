@@ -1557,6 +1557,44 @@ async function telas(b) {
   ok(!erros.length, `todas as telas abrem sem erro${erros.length ? ' → ' + erros[0] : ''}`); await p.close();
 }
 
+// Auditoria de 22/12: fatura adiantada, viagem no crédito depois do fechamento, repasse na fatura, parcelas pagas, viagem fora da casa, conta fixa em dobro
+async function auditoriaDez(b) {
+  const {p, erros} = await abrir(b, '2026-11-22'); const esp = ms => p.waitForTimeout(ms);
+  const fecha = () => p.evaluate(() => { const T = window.__T; T.render(); const f = T.fluxo().find(x => x.m === '2026-12'), lm = T.linhaMes('2026-12'); return {livre:f.livre, conta:f.contaFim, mes:lm.saldoD[lm.nd], saldo:T.saldoHoje()}; });
+  // compra no cartão verde (fatura de dezembro) e repasse no cartão azul: Mês e Ano fecham dezembro igual
+  await p.evaluate(async () => { const T = window.__T; await T.put(T.COLS.lanc, 'aud-verde', {tipo:'despesa', valor:300, desc:'Loja Verde', cat:'Compras', data:'2026-11-05', mes:'2026-12', meio:'credito', cartaoId:'verde', grupo:'aud-g', parc:1, nparc:2, criado:'2026-11-05T12:00:00.000Z'});
+    await T.put(T.COLS.lanc, 'aud-verde2', {tipo:'despesa', valor:300, desc:'Loja Verde', cat:'Compras', data:'2026-12-05', mes:'2027-01', meio:'credito', cartaoId:'verde', grupo:'aud-g', parc:2, nparc:2, criado:'2026-11-05T12:00:00.000Z'}); }); await esp(500);
+  const a = await fecha();
+  await p.evaluate(async () => { const T = window.__T; await T.put(T.COLS.lanc, 'aud-rep', {tipo:'despesa', valor:80, desc:'Compra do amigo', cat:'Repasse', data:'2026-11-06', mes:'2026-12', meio:'credito', cartaoId:'azul', criado:'2026-11-06T12:00:00.000Z'}); }); await esp(500);
+  const r = await fecha();
+  ok(Math.abs(a.livre - r.livre - 80) < 1 && Math.abs(r.conta - r.mes) < 1.5, `repasse no cartão sai com a fatura no Ano e no Mês (Ano ${Math.round(r.conta)}, Mês ${Math.round(r.mes)})`);
+  // paga a fatura de dezembro adiantada: sai da conta hoje e não sai de novo em dezembro
+  await p.evaluate(async () => { const T = window.__T, c = T.S.cartoes.find(x => x.id === 'verde'), v = T.faturaPrev(c, '2026-12').lanc; await T.saveCfg({faturasPagas:{...(T.S.cfg.faturasPagas || {}), 'verde_2026-12':{v, em:new Date().toISOString()}}}); }); await esp(500);
+  const g = await fecha();
+  ok(g.saldo < r.saldo - 299 && Math.abs(g.livre - r.livre) < 1 && Math.abs(g.conta - g.mes) < 1.5, `fatura do mês que vem paga adiantado não é descontada de novo (dezembro: ${Math.round(r.livre)} → ${Math.round(g.livre)})`);
+  await ir(p, '#cartoes');
+  ok(await p.evaluate(() => { const el = [...document.querySelectorAll('main .row')].find(x => /Loja Verde/.test(x.innerText) && /parcela/.test(x.innerText)); return !!el && /parcela 2 de 2/.test(el.innerText) && /faltam R\$\s*300,00/.test(el.innerText); }), 'parcela de fatura já paga não conta mais como dívida');
+  // viagem no crédito com dias depois do fechamento (25): vai para a fatura seguinte
+  const f = await p.evaluate(async () => { const T = window.__T, c = T.S.cartoes.find(x => x.id === 'azul'), pl = m => Math.round(T.faturaPrev(c, m).plano), d0 = pl('2026-12'), j0 = pl('2027-01');
+    await T.S.db.doc('objetivos/aud-v').set({nome:'Serra (20/11 a 30/11)', tipo:'viagem', alvo:'2026-11', status:'ativo', passos:[], movs:[], itens:[{id:'s1', cat:'Gasolina', prev:400, meio:'cc:azul', quando:'27/11 a 30/11'}, {id:'s2', cat:'Passeio', prev:200, meio:'cc:azul', quando:'23/11'}, {id:'s3', cat:'Mercado da serra', prev:100}]});
+    await new Promise(r => setTimeout(r, 500)); T.render(); return {dez:pl('2026-12') - d0, jan:pl('2027-01') - j0}; });
+  ok(f.dez === 200 && f.jan === 400, `gasto da viagem no cartão cai na fatura do dia dele: dezembro ${f.dez}, janeiro ${f.jan}`);
+  // viagem que passou do plano: a Hoje diz que passou; e o mercado da viagem não vira aviso do mercado de casa
+  await p.evaluate(async () => { await window.__T.criarLanc({tipo:'despesa', valor:2500, desc:'Mercado da serra', cat:'Mercado', data:'2026-11-22', meio:'pix', nparc:1, objId:'aud-v', objItem:'s3'}); }); await esp(500); await ir(p, '#contas'); await ir(p, '#inicio');
+  const v = await p.evaluate(() => ({t:(document.getElementById('viagemHoje') || {}).innerText || '', rw:window.__T.resumoWhats().viagem, merc:window.__T.resumo('2026-11').porCatVar.Mercado || 0, al:window.__T.alertasMes('2026-11').map(x => x.h).filter(h => /<b>Mercado<\/b>/.test(h)).join(' ')}));
+  ok(/passou R\$\s*1\.800/.test(v.t) && !/ainda pode/.test(v.t) && v.rw.passou === 1800, `viagem acima do plano: a Hoje e o lembrete dizem quanto passou (${v.t.replace(/\s+/g, ' ').slice(0, 90)})`);
+  ok(v.merc < 2500 && !/2\.[5-9]\d\d/.test(v.al), `o mercado da viagem não conta no mercado de casa (${Math.round(v.merc)})`);
+  // conta fixa lançada à mão: pergunta e, no "É a mesma", para de contar duas vezes
+  const n0 = await p.evaluate(async () => { const T = window.__T; await T.put(T.COLS.fixos, 'aud-fx', {ativo:true, inicio:'2026-11', tipo:'despesa', desc:'Robô (assinatura)', valor:114.4, cat:'Assinaturas', dia:25, meio:'credito', cartaoId:'azul'});
+    await T.criarLanc({tipo:'despesa', valor:110, desc:'Robô ia', cat:'Assinaturas', data:'2026-11-20', meio:'credito', cartaoId:'azul', nparc:1}); await new Promise(r => setTimeout(r, 500)); return T.faturaPrev(T.S.cartoes.find(x => x.id === 'azul'), '2027-01').assin; });
+  await ir(p, '#contas'); await ir(p, '#inicio');
+  ok(/Você lançou "Robô ia"[\s\S]*É a conta fixa Robô \(assinatura\)\?/.test(await p.evaluate(() => (document.querySelector('#lembHoje') || {}).innerText || '')), 'conta fixa lançada à mão: a Hoje pergunta se é a mesma');
+  await p.click('#lembHoje [data-a=fixoIgual]'); await esp(600);
+  const n1 = await p.evaluate(() => { const T = window.__T; return {a:T.faturaPrev(T.S.cartoes.find(x => x.id === 'azul'), '2027-01').assin, q:!!document.querySelector('#lembHoje [data-a=fixoIgual]'), l:T.S.lanc.find(x => x.desc === 'Robô ia')}; });
+  ok(Math.abs(n0 - n1.a - 114.4) < 0.01 && !n1.q && n1.l.fixoId === 'aud-fx' && n1.l.valor === 110, `"É a mesma" liga à conta fixa e tira a conta em dobro (${n0} → ${n1.a})`);
+  ok(!(await p.$('#tetoConvite')), 'quem já tem média não recebe o convite de calcular quanto dá para gastar');
+  ok(!erros.length, 'sem erro na página: ' + erros.join(' | ')); await p.close();
+}
 (async () => {
   const b = await chromium.launch();
   try {
@@ -1610,6 +1648,7 @@ async function telas(b) {
     secao('Extrato da semana (Pix não avisa)'); await extratoSemana(b);
     secao('Planejamento por categoria'); await planejamento(b);
     secao('Apagar ou mudar lançamento de antes do saldo conferido'); await saldoApagar(b);
+    secao('Auditoria de dezembro: fatura adiantada, viagem no cartão, parcelas, em dobro'); await auditoriaDez(b);
     secao('Mais de um controle no mesmo e-mail'); await controles(b);
     secao('Controle de cliente e aviso de mês apertado'); await controleCliente(b);
     secao('Telas'); await telas(b);
