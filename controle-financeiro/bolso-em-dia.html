@@ -292,6 +292,7 @@ body.sover .btn[data-a]:not([data-a="instalarApp"]):not([data-a="pinToggle"]):no
 /* ---------- page header ---------- */
 .ph{display:flex;flex-wrap:wrap;align-items:flex-end;justify-content:space-between;gap:12px 20px;margin-bottom:18px}
 .ph h1{margin-top:2px}
+.mnv{display:grid;gap:6px;justify-items:center}.vmes{min-height:44px;border:1px solid var(--line);border-radius:14px;background:var(--surface);color:var(--ink);font:700 .9rem var(--f-body);padding:0 16px;cursor:pointer}.topo .vmes,body.vbolso main>.ph:first-child .vmes{display:block;width:100%;margin-top:8px;border:0;background:#fff;color:#1b1b1b}body.vbolso main>.ph:first-child .vmes{margin-top:0}
 .mesnav{display:flex;align-items:center;gap:6px;background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:4px}
 .mesnav-l{min-width:136px;text-align:center;font-weight:600;font-family:var(--f-display);font-size:.95rem}
 .ib{width:34px;height:34px;border-radius:9px;border:0;background:transparent;cursor:pointer;display:grid;place-items:center;font-size:1.1rem;color:var(--ink)}
@@ -1144,7 +1145,10 @@ function renderNav() {
     `<button class="tb-add" data-a="novo" aria-label="Lançar um gasto"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button>` +
     [['planos', 'Ano'], ['ajuda', 'Ajuda']].map(tab).join('');
 }
-const mesNav = () => `<div class="mesnav"><button class="ib" data-a="mes" data-d="-1" aria-label="Mês anterior">‹</button><div class="mesnav-l">${ymLong(S.mes)}</div><button class="ib" data-a="mes" data-d="1" aria-label="Próximo mês">›</button>${S.mes !== ymNow() ? '<button class="lnk" data-a="mesHoje">Hoje</button>' : ''}</div>`;
+// Volta para o mês (ou ano) de agora: aparece em toda tela que troca de mês, só quando a pessoa está em outro
+const voltaMes = (q, m) => m === (q === 'ano' ? +ymNow().slice(0, 4) : ymNow()) ? '' : `<button class="vmes" data-a="mesAtual" data-q="${q}">↩ ${q === 'ano' ? 'Voltar para ' + ymNow().slice(0, 4) : 'Voltar para ' + ymLong(ymNow()).toLowerCase()}</button>`;
+A.mesAtual = el => { const q = el.dataset.q; if (q === 'plMes') { if (!plTroca()) return; S.plMes = ymNow(); } else if (q === 'ano') S.ano = +ymNow().slice(0, 4); else if (q === 'calMes') { S.calMes = null; S.calDia = null; } else if (q === 'anoSel') S.anoSel = null; else S.mes = ymNow(); render(); };
+const mesNav = () => `<div class="mnv"><div class="mesnav"><button class="ib" data-a="mes" data-d="-1" aria-label="Mês anterior">‹</button><div class="mesnav-l">${ymLong(S.mes)}</div><button class="ib" data-a="mes" data-d="1" aria-label="Próximo mês">›</button></div>${voltaMes('mes', S.mes)}</div>`;
 const header = (titulo, sub, extra = mesNav()) => `<header class="ph"><div><p class="eyebrow">${sub}</p><h1>${titulo}</h1></div>${extra}</header>`;
 const exBanner = () => temExemplos() ? `<div class="banner"><span><b>Dados de exemplo.</b> Estes números são fictícios, só para você ver o app funcionando.</span><span class="sp"></span><button class="btn sm" data-a="apagarExemplos">Apagar exemplos e começar</button></div>` : '';
 function alertasContas() {
@@ -1594,7 +1598,7 @@ function viagemBolso(vh) {
 }
 // ---- Mês ----
 const ABAS_MES = [['contas', 'Contas'], ['calendario', 'Calendário'], ['gastos', 'Gastos'], ['cartoes', 'Cartões']];
-const topoMes = (m, tiles) => `<div class="topo" id="topoMes">${hdBolso('Mês', m === ymNow() ? 'O mês de agora' : m > ymNow() ? 'Previsto' : 'Já passou')}<div class="mesz"><button data-a="calMes" data-d="-1" aria-label="Mês anterior">‹</button><span>${ymLong(m)}</span><button data-a="calMes" data-d="1" aria-label="Próximo mês">›</button></div>${tiles.length ? `<div class="tilz">${tiles.map(([t, v]) => `<div><small>${t}</small><b class="num">${v == null ? '—' : brl0(v)}</b></div>`).join('')}</div>` : ''}</div>`;
+const topoMes = (m, tiles) => `<div class="topo" id="topoMes">${hdBolso('Mês', m === ymNow() ? 'O mês de agora' : m > ymNow() ? 'Previsto' : 'Já passou')}<div class="mesz"><button data-a="calMes" data-d="-1" aria-label="Mês anterior">‹</button><span>${ymLong(m)}</span><button data-a="calMes" data-d="1" aria-label="Próximo mês">›</button></div>${voltaMes('calMes', m)}${tiles.length ? `<div class="tilz">${tiles.map(([t, v]) => `<div><small>${t}</small><b class="num">${v == null ? '—' : brl0(v)}</b></div>`).join('')}</div>` : ''}</div>`;
 const abasMes = aba => `<div class="abaz" role="group" aria-label="Ver">${ABAS_MES.filter(a => a[0] !== 'cartoes' || S.cartoes.length).map(([k, n]) => `<button type="button" data-a="contasAba" data-v="${k}" aria-pressed="${k === aba}">${n}</button>`).join('')}</div>`;
 A.rkQuem = el => { S.rkQuem = el.dataset.v; render(); };
 // próximas faturas e parcelas do cartão da frente
@@ -1626,7 +1630,7 @@ function topoAno(fut, pior) {
   const seg = y => { const a = y.livre - y.sobra, u = y.sobra < -0.5 ? Math.max(0, a - Math.max(0, y.livre)) : 0, k = y.sobra > 0.5 ? Math.min(y.sobra, Math.max(0, y.livre)) : 0, t = Math.max(5, Math.abs(y.livre) / mx * H), px = v => (v / mx * H).toFixed(0); return `${u / mx * H >= 1 ? `<em class="us" style="height:${px(u)}px"></em>` : ''}<i style="height:${t.toFixed(0)}px">${k ? `<em class="gd" style="height:${Math.min(t, k / mx * H).toFixed(0)}px"></em>` : ''}</i>`; };
   // meses com viagem ou compra marcada: um sinal embaixo da barra
   const marca = y => { const t = planosDoMes(y.m).filter(k => k.o && k.conta + k.vale > 0.5).map(k => tipoCx(k.o)); return t.includes('viagem') ? '✈️' : t.includes('plano') ? '🛍️' : ''; }, MK = Object.fromEntries(fut.map(y => [y.m, marca(y)])), temMK = k => Object.values(MK).includes(k);
-  return `<div class="topo" id="topoAno">${hdBolso('Ano', 'Um mês ajuda o outro')}<div class="pode" style="cursor:default;margin-bottom:0"><b>${ymLong(x.m)} termina com</b><b class="num pn">${brl0(x.livre)}</b><p>${txt}</p></div>
+  return `<div class="topo" id="topoAno">${hdBolso('Ano', 'Um mês ajuda o outro')}<div class="pode" style="cursor:default;margin-bottom:0"><b>${ymLong(x.m)} termina com</b><b class="num pn">${brl0(x.livre)}</b><p>${txt}</p></div>${x === fut[0] ? '' : voltaMes('anoSel', x.m)}
     <div class="tilz" id="anoTiles">${[[x === fut[0] ? 'Ainda entra' : 'Entra', x.entra], [x === fut[0] ? 'Ainda sai' : 'Sai', Math.round(x.entra) - sobraInt(x)], [g.sobra < -0.5 ? 'Usa do guardado' : 'Guarda', Math.abs(sobraInt(x))]].map(([t, v]) => `<div><small>${t}</small><b class="num">${brl0(v)}</b></div>`).join('')}</div>
     <div class="colz anoz" id="anoGrafico">${fut.map(y => `<button data-a="anoSel" data-m="${y.m}" class="${corAno(y, pior)}" aria-pressed="${y === x}" aria-label="${ymLong(y.m)}: ${brl0(y.livre)} no fim, ${y.sobra < -0.5 ? 'usa ' + brl0(-y.sobra) + ' do guardado' : 'guarda ' + brl0(Math.max(0, y.sobra))}${y === pior ? ', o mês mais justo' : ''}${/aperta/.test(corAno(y, pior)) ? ', aperta no começo do mês seguinte' : ''}${MK[y.m] === '✈️' ? ', tem viagem' : MK[y.m] ? ', tem compra planejada' : ''}"><span class="num">${curtoK(y.livre)}</span>${seg(y)}<b>${MES[+y.m.slice(5) - 1]}</b><small>${y === fut[0] || y.m.endsWith('-01') ? y.m.slice(2, 4) : ' '}</small>${temMK('✈️') || temMK('🛍️') ? `<small class="mk">${MK[y.m] || ' '}</small>` : ''}</button>`).join('')}</div>
       <div class="anol"><span><i style="background:var(--b-bor)"></i>fica guardado</span><span><i style="background:#7FE0AE"></i>guardou no mês</span><span><i class="us"></i>usou do guardado</span><span><i style="background:var(--cor)"></i>o mais justo</span>${fut.some(y => /aperta/.test(corAno(y, pior))) ? '<span><i style="background:#FFD166"></i>aperta no começo do mês seguinte</span>' : ''}${fut.some(y => /coberto/.test(corAno(y, pior))) ? '<span><i style="background:#FFB37A"></i>o guardado cobre</span>' : ''}${fut.some(y => /falta/.test(corAno(y, pior))) ? '<span><i style="background:repeating-linear-gradient(45deg,var(--cor) 0 3px,#fff 3px 5px)"></i>vai faltar</span>' : ''}${temMK('✈️') ? '<span>✈️ viagem</span>' : ''}${temMK('🛍️') ? '<span>🛍️ compra planejada</span>' : ''}</div></div>
@@ -4394,7 +4398,7 @@ function vAnual() {
   const tE = sum(rows, r => r.extras);
   const tR = sum(rows, r => r.rec), tD = sum(rows, r => r.desp), tG = sum(rows, r => r.guard);
   const comDados = rows.filter(r => r.rec || r.desp);
-  const nav = `<div class="mesnav"><button class="ib" data-a="ano" data-d="-1" aria-label="Ano anterior">‹</button><div class="mesnav-l">${y}</div><button class="ib" data-a="ano" data-d="1" aria-label="Próximo ano">›</button></div>`;
+  const nav = `<div class="mnv"><div class="mesnav"><button class="ib" data-a="ano" data-d="-1" aria-label="Ano anterior">‹</button><div class="mesnav-l">${y}</div><button class="ib" data-a="ano" data-d="1" aria-label="Próximo ano">›</button></div>${voltaMes('ano', +y)}</div>`;
   let h = header('Visão anual', 'Mês a mês', nav) + exBanner();
   const maior = [...comDados].sort((a, b) => b.desp - a.desp)[0];
   h += `<div class="kpis"><div class="kpi"><div class="eyebrow">Receitas no ano</div><div class="v pos">${brl(tR)}</div><div class="s">${tE ? `${brl(tE)} de extras (PLR, 13º, férias)` : `média ${brl(comDados.length ? tR / comDados.length : 0)}/mês`}</div></div>
@@ -4506,7 +4510,7 @@ function vPlanejamento() {
   const tot = L => sum(L, planVal), tD = tot(D.dia), tC = tot(D.com), gT = sum([...D.dia, ...D.com], x => x.gasto), mT = sum([...D.dia, ...D.com], x => x.media);
   const sec_ = (id, tit, sub, L) => `<section class="sec2 pl-sec" id="${id}"><div class="sec2-h"><h2 style="text-transform:none">${tit}</h2><b class="num" data-pltot="${id}">${brl0(tot(L))}</b></div><p class="small muted" style="margin:-4px 0 6px">${sub}</p>
     ${ativos(L).map(x => planLinha(x, ro)).join('')}${resto(L).length && !ro ? `<details class="pl-mais"><summary class="small lk">+ Planejar outra categoria (${resto(L).length})</summary>${resto(L).map(x => planLinha(x, ro)).join('')}</details>` : ''}</section>`;
-  const nav = `<div class="mesnav"><button class="ib" data-a="plMes" data-d="-1" aria-label="Mês anterior" ${m <= m0 ? 'disabled' : ''}>‹</button><div class="mesnav-l">${ymLong(m)}</div><button class="ib" data-a="plMes" data-d="1" aria-label="Próximo mês">›</button></div>`;
+  const nav = `<div class="mnv"><div class="mesnav"><button class="ib" data-a="plMes" data-d="-1" aria-label="Mês anterior" ${m <= m0 ? 'disabled' : ''}>‹</button><div class="mesnav-l">${ymLong(m)}</div><button class="ib" data-a="plMes" data-d="1" aria-label="Próximo mês">›</button></div>${voltaMes('plMes', m)}</div>`;
   const dirty = (S.plEd && Object.keys(S.plEd).length) || (S.plMedia && S.plMedia.size);
   return `${header('Planejamento', 'Quanto gastar em cada coisa', nav)}
     <section class="pl-hero"><span class="small">Planejado para ${ymLabel(m)}</span><b class="num" id="pl-tot">${brl0(tD + tC)}</b>
@@ -4531,7 +4535,8 @@ function planAtualiza() {
 }
 document.addEventListener('input', e => { const i = e.target; if (!i || !i.dataset || i.dataset.pl == null) return; S.plEd = S.plEd || {}; const v = i.value.trim() === '' ? 0 : parseValor(i.value);
   if (!(v >= 0)) return; S.plEd[i.dataset.pl] = r2(v); if (S.plMedia) S.plMedia.delete(i.dataset.pl); planAtualiza(); });
-A.plMes = el => { if (Object.keys(S.plEd || {}).length && !confirm('Descartar as mudanças que ainda não foram salvas?')) return; S.plEd = {}; S.plMedia = new Set(); S.plMes = addM(S.plMes || ymNow(), +el.dataset.d); render(); };
+const plTroca = () => { if (Object.keys(S.plEd || {}).length && !confirm('Descartar as mudanças que ainda não foram salvas?')) return false; S.plEd = {}; S.plMedia = new Set(); return true; };
+A.plMes = el => { if (!plTroca()) return; S.plMes = addM(S.plMes || ymNow(), +el.dataset.d); render(); };
 A.plEsc = el => { S.plEsc = el.value === 'mes' ? 'mes' : 'todos'; planAtualiza(); };
 A.plPasso = el => { const c = el.dataset.c, i = document.querySelector(`input[data-pl="${CSS.escape(c)}"]`); if (!i) return; const v = Math.max(0, Math.round((parseValor(i.value) || 0) + +el.dataset.d)); i.value = v; i.dispatchEvent(new Event('input', {bubbles:true})); };
 A.plMedia = el => { const c = el.dataset.c, x = [...planDados(S.plMes).dia, ...planDados(S.plMes).com].find(y => y.c === c); if (!x) return; S.plMedia = S.plMedia || new Set(); S.plMedia.add(c); if (S.plEd) delete S.plEd[c];
@@ -5638,11 +5643,10 @@ document.addEventListener('submit', e => { const f = e.target; const h = F[f.dat
 // Papéis: o dono manda em tudo; "edita" lança e corrige; "ve" só vê e pergunta para a IA.
 const papel = () => (window.__casa && window.__casa.papel) ? window.__casa.papel() : 'dono';
 const soVer = () => papel() === 've', ehDono = () => papel() === 'dono';
-const OK_VER = new Set(["animToggle", "corApp", "bolsoCard", "irAba", "anoSel", "rkQuem", "calIrDia", "rankCat", "ccFrente", "pmIr", "infoNum", "posso", "possoComo", "possoMelhor", "irPlan", "contaVer", "trocarCasa", "pinToggle", "pinNao", "sairOutros", "trocarSenha", "verLembrete", "extVer", "contasPagos", "prevCat", "objGuia", "itemLancs", "irEmp", "verFatura", "contasAba", "calMes", "calDia", "tema", "avisoDet", "abrirGuardado", "instalarApp", "instalarDepois", "menu", "closeSheet", "objGuia", "objRes", "catDet", "lugDet", "fTipo", "mes", "mesHoje", "irMes", "irMesProj", "projIr", "projIr2", "projTabelas", "porDiaDet", "projMes", "ano", "toggleMore", "verHistorico", "perguntaPronta", "mic", "sair", "olho", "iaGastos", "aiDicas"]);
+const OK_VER = new Set(["animToggle", "corApp", "bolsoCard", "irAba", "mesAtual", "anoSel", "rkQuem", "calIrDia", "rankCat", "ccFrente", "pmIr", "infoNum", "posso", "possoComo", "possoMelhor", "irPlan", "contaVer", "trocarCasa", "pinToggle", "pinNao", "sairOutros", "trocarSenha", "verLembrete", "extVer", "contasPagos", "prevCat", "objGuia", "itemLancs", "irEmp", "verFatura", "contasAba", "calMes", "calDia", "tema", "avisoDet", "abrirGuardado", "instalarApp", "instalarDepois", "menu", "closeSheet", "objGuia", "objRes", "catDet", "lugDet", "fTipo", "mes", "mesHoje", "irMes", "irMesProj", "projIr", "projIr2", "projTabelas", "porDiaDet", "projMes", "ano", "toggleMore", "verHistorico", "perguntaPronta", "mic", "sair", "olho", "iaGastos", "aiDicas"]);
 const AVISO_VER = 'Seu acesso é só para ver e perguntar. Para lançar ou mudar algo, peça para o dono do controle.';
 A.closeSheet = () => closeSheet();
 A.mes = el => { S.mes = addM(S.mes, +el.dataset.d); render(); };
-A.mesHoje = () => { S.mes = ymNow(); render(); };
 A.ano = el => { S.ano += +el.dataset.d; render(); };
 A.irMes = el => { S.mes = el.dataset.m; location.hash = '#mes'; };
 A.fTipo = el => { S.filtro.tipo = el.dataset.v; $$('[data-a="fTipo"]').forEach(b => b.setAttribute('aria-pressed', b === el)); $('#ext-list').innerHTML = extratoLista(); };

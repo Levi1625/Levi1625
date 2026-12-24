@@ -1217,6 +1217,23 @@ async function origemDosItens(b) {
   const r4 = await conf(); ok(okk(r4) && !(r4.c.conta > 0.05) && Math.abs(r4.auto - r4.falta) < 0.05, 'o que o vale não cobre vai para o cartão quando a pessoa escolhe');
   ok(!erros.length, 'de onde sai cada item: sem erro na página ' + erros.join(' | ')); await p.close();
 }
+// Toda tela que troca de mês tem o botão de voltar para o mês atual, só quando está em outro mês
+async function voltarMesAtual(b) {
+  const {p, erros} = await abrir(b, '2026-12-10');
+  const vai = async (h, abas) => { for (const ab of abas || [null]) { await p.evaluate(([x, a]) => { const T = window.__T; T.S.calMes = null; T.S.anoSel = null; if (a) T.S.contasAba = a; location.hash = x; T.render(); }, [h, ab]); await p.waitForTimeout(400);
+      const nome = h + (ab ? ' ' + ab : ''), rot = () => p.evaluate(() => (document.querySelector('main .mesnav-l, main .mesz span, #anoGrafico [aria-pressed=true]') || {}).innerText), nb = () => p.locator('main .vmes').count(), r0 = await rot(), n0 = await nb();
+      for (let i = 0; i < 2; i++) { if (h === '#planos') await p.locator('#anoGrafico button').nth(i + 2).click(); else await p.locator('main .mesnav button[data-d="1"], main .mesz button[data-d="1"]').first().click(); await p.waitForTimeout(250); }
+      const r1 = await rot(), n1 = await nb(), larg = await p.evaluate(() => document.documentElement.scrollWidth - innerWidth); if (n1) await p.locator('main .vmes').click(); await p.waitForTimeout(300);
+      ok(!!r0 && n0 === 0 && r1 !== r0 && n1 === 1 && larg <= 0 && await rot() === r0 && await nb() === 0, `${nome}: em outro mês aparece "Voltar para…", e ele volta para o atual`); } };
+  await vai('#contas', ['contas', 'calendario', 'gastos', 'cartoes']); await vai('#planos');
+  const hs = await p.evaluate(async () => { const r = []; for (const v of ['mes', 'extrato', 'anual', 'carteiras', 'planejamento', 'analise', 'fixos', 'cartoes', 'dividas', 'relatorios', 'categorias', 'limites', 'orcamento']) { location.hash = '#' + v; await new Promise(z => setTimeout(z, 250)); if (window.__T.S.view === v && document.querySelector('main .mesnav')) r.push('#' + v); } return r; });
+  ok(['#mes', '#extrato', '#anual', '#carteiras', '#planejamento'].every(h => hs.includes(h)), `telas com troca de mês: ${hs.join(' ')}`);
+  for (const h of hs) await vai(h);
+  // Planejamento com mudança sem salvar: pergunta antes de voltar
+  await p.evaluate(() => { const T = window.__T; T.S.plMes = '2027-02'; location.hash = '#planejamento'; T.render(); }); await p.waitForTimeout(400); await p.evaluate(() => { window.__T.S.plEd = {Lazer:10}; window.__q = 0; window.confirm = () => { window.__q++; return false; }; document.querySelector('main .vmes').click(); });
+  ok(await p.evaluate(() => window.__q === 1 && window.__T.S.plMes === '2027-02'), 'Planejamento com mudança sem salvar: pergunta antes de voltar');
+  ok(!erros.length, 'voltar para o mês atual: sem erro na página ' + erros.join(' | ')); await p.close();
+}
 // Nenhum mês e nenhum dia negativo: quando falta e não há de onde tirar, o app pergunta de onde vai sair, e cada saída resolve de verdade
 async function deOndeSai(b) {
   const novo = async () => { const p = await b.newPage({viewport:{width:390, height:844}}); await p.addInitScript(() => localStorage.setItem('bolso:anim', '0')); await p.clock.setFixedTime(new Date('2026-12-08T10:00:00')); await p.goto(ARQ); await p.waitForTimeout(5500); return p; };
@@ -1851,6 +1868,7 @@ async function auditoriaDez(b) {
     secao('Contas fixas perguntam se já saíram'); await fixoPergunta(b);
     secao('Extrato da semana (Pix não avisa)'); await extratoSemana(b);
     secao('De onde vai sair'); await deOndeSai(b);
+    secao('Voltar para o mês atual'); await voltarMesAtual(b);
     secao('De onde sai cada item do plano'); await origemDosItens(b);
     secao('Visual do bolso'); await visualDoBolso(b);
     secao('Planejamento por categoria'); await planejamento(b);
