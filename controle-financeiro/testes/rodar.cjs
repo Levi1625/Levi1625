@@ -1234,6 +1234,40 @@ async function voltarMesAtual(b) {
   ok(await p.evaluate(() => window.__q === 1 && window.__T.S.plMes === '2027-02'), 'Planejamento com mudança sem salvar: pergunta antes de voltar');
   ok(!erros.length, 'voltar para o mês atual: sem erro na página ' + erros.join(' | ')); await p.close();
 }
+// Viagem: em que mês e dia sai cada coisa, com a data marcada na hora; tudo segue o dia marcado
+async function quandoCadaItem(b) {
+  const {p, erros} = await abrir(b, '2026-12-10');
+  await p.evaluate(async () => { const T = window.__T, c = T.S.cartoes[0].id; await T.put(T.COLS.objs, 'obj-serra', {nome:'Férias na serra (05/12 a 04/01)', tipo:'viagem', alvo:'2026-12', status:'ativo', movs:[], passos:[], itens:[
+      {id:'r', cat:'Roupas', prev:1000, quando:'06/12'}, {id:'x', cat:'Extras', prev:300, quando:'quando precisar'}, {id:'o', cat:'Ônibus', prev:100, quando:'até 01/12'}, {id:'i', cat:'Imprevistos', prev:150, quando:'só se precisar'}, {id:'g', cat:'Gasolina', prev:600, quando:'todo dia'}, {id:'t', cat:'Trilha', prev:200, quando:'02/01'}, {id:'m', cat:'Mala', prev:400, quando:'comprar em janeiro'}]});
+    await T.put(T.COLS.objs, 'obj-foz', {nome:'Viagem ao sul', tipo:'viagem', alvo:'2027-06', status:'ativo', movs:[], passos:[], itens:[{id:'p', cat:'Passagens', prev:1600, quando:'comprar em março'}, {id:'h', cat:'Hotel (17 a 21/06)', prev:900, quando:'reservar em abril; pagar na chegada'}]});
+    await T.criarLanc({tipo:'despesa', valor:300, desc:'Blusa', cat:'Viagens', data:'2026-12-06', meio:'pix', nparc:1, objId:'obj-serra', objItem:'r'}); }); await p.waitForTimeout(700);
+  const le = id => p.evaluate(id => { const T = window.__T, o = T.S.objs.find(x => x.id === id), Q = T.quandoPlano(o), L = Q.meses.flatMap(g => g.L.map(y => ({i:y.it.id, m:g.m, v:y.v, d:y.ds}))); return {L, sem:Q.sem.map(y => [y.it.id, y.sd].join(':')).sort().join(' '), soma:Q.meses.reduce((a, g) => a + g.v, 0) + Q.sem.reduce((a, y) => a + y.v, 0), resta:T.objRestante(o), conta:T.origemPlano(o).reduce((a, g) => { const k = g.iid + g.mc; a[k] = (a[k] || 0) + g.v; return a; }, {})}; }, id);
+  const s0 = await le('obj-serra'), f0 = await le('obj-foz');
+  ok(s0.sem === 'o:passou r:passou x:sem' && Math.abs(s0.soma - s0.resta) < 0.05 && s0.L.some(y => y.i === 't' && y.d.join() === '2027-01-02') && s0.L.filter(y => y.i === 'm').every(y => y.m === '2027-01'), `quando cada coisa sai: por mês e dia, soma o ainda previsto; pede o dia do que passou ou não tem (${s0.sem})`);
+  ok(f0.L.find(y => y.i === 'p').m === '2027-03' && f0.L.find(y => y.i === 'h').d.join() === '2027-06-17', '"comprar em março" sai em março e "pagar na chegada" no primeiro dia');
+  const abre = (a, i) => p.evaluate(([a, i]) => { const b = document.createElement('button'); b.dataset.a = a; b.dataset.o = 'obj-serra'; b.dataset.id = 'obj-serra'; if (i) b.dataset.i = i; document.body.appendChild(b); b.click(); b.remove(); }, [a, i]);
+  await abre('objGuia'); await p.waitForTimeout(500);
+  const som = await p.evaluate(() => { const n = e => +e.innerText.replace(/[^\d]/g, ''), g = [...document.querySelectorAll('#vgQuando .vgq-g')]; return g.every(x => [...x.querySelectorAll('.ri .num')].reduce((a, e) => a + n(e), 0) === n(x.querySelector('.row .num'))) && g.reduce((a, x) => a + n(x.querySelector('.row .num')), 0) === n(document.querySelector('#vgQuando > .row .num')); });
+  ok(som && /Falta marcar o dia/.test(await p.innerText('#vgQuando')), 'Guia: cada mês soma as linhas dele e o total soma os meses');
+  // dois dias, com o valor de cada um
+  await p.click('#vgQuando [data-a=diaItem][data-i=r]'); await p.waitForTimeout(500); await p.click('[data-a=diaMais]');
+  const põe = async (n, d, v) => { await p.locator('[data-dqd]').nth(n).fill(d); await p.locator('[data-dqv]').nth(n).fill(v); };
+  await põe(0, '2026-12-01', '500'); await põe(1, '2027-01-03', '150'); await p.click('form[data-f=diaItem] button[type=submit]'); await p.waitForTimeout(400);
+  ok(await p.locator('form[data-f=diaItem]').count() === 1, 'dia que já passou não é aceito'); await põe(0, '2026-12-20', '500'); await p.click('form[data-f=diaItem] button[type=submit]'); await p.waitForTimeout(900);
+  const s1 = await le('obj-serra'), R = s1.L.filter(y => y.i === 'r').map(y => `${y.d.join()}=${Math.round(y.v)}`).join(' ');
+  const cal = await p.evaluate(() => { const T = window.__T, d = (m, k) => T.itensMes(m).G.filter(x => x.o && x.o.id === 'obj-serra' && x.dia === k && /Roupas/.test(x.desc)).reduce((a, x) => a + x.valor, 0); return [d('2026-12', 20), d('2027-01', 3)].map(Math.round).join(); });
+  ok(R === '2026-12-20=500 2027-01-03=150' && cal === '500,150' && Math.abs(s1.conta['r2026-12'] - 500) < 0.01 && Math.abs(s1.soma - s1.resta) < 0.05 && s1.sem === 'o:passou x:sem', `marcar dois dias: a lista, o calendário e a projeção seguem (${R}; calendário ${cal})`);
+  // um mês, sem dia certo
+  await abre('diaItem', 'x'); await p.waitForTimeout(400); await p.selectOption('#dq-q', 'mes'); await p.fill('form[data-f=diaItem] [name=m]', '2027-01'); await p.click('form[data-f=diaItem] button[type=submit]'); await p.waitForTimeout(900);
+  const s2 = await le('obj-serra'); ok(s2.sem === 'o:passou' && s2.L.filter(y => y.i === 'x').every(y => y.m === '2027-01') && Math.abs(s2.conta['x2027-01'] - 300) < 0.01, 'marcar só o mês: sai naquele mês');
+  // comprou no dia: desconta do que estava marcado e o outro dia fica
+  await p.evaluate(async () => { const T = window.__T; await T.criarLanc({tipo:'despesa', valor:500, desc:'Vestido', cat:'Viagens', data:T.hoje(), meio:'pix', nparc:1, objId:'obj-serra', objItem:'r'}); T.render(); }); await p.waitForTimeout(600);
+  const s3 = await le('obj-serra'); ok(Math.abs(s3.L.filter(y => y.i === 'r').reduce((a, y) => a + y.v, 0) - 150) < 0.05, 'o que comprar desconta do valor marcado');
+  // Editar o plano sem mexer no "quando" mantém o dia marcado
+  await abre('editObj'); await p.waitForTimeout(500); await p.click('form[data-f=obj] button[type=submit]'); await p.waitForTimeout(900);
+  ok(await p.evaluate(() => { const i = window.__T.S.objs.find(x => x.id === 'obj-serra').itens.find(x => x.id === 'r'); return i.qd && i.qd.ds.length === 2 && i.quando === '20/12 e 03/01'; }), 'Editar a viagem mantém o dia marcado');
+  ok(!erros.length, 'quando cada coisa sai: sem erro na página ' + erros.join(' | ')); await p.close();
+}
 // Nenhum mês e nenhum dia negativo: quando falta e não há de onde tirar, o app pergunta de onde vai sair, e cada saída resolve de verdade
 async function deOndeSai(b) {
   const novo = async () => { const p = await b.newPage({viewport:{width:390, height:844}}); await p.addInitScript(() => localStorage.setItem('bolso:anim', '0')); await p.clock.setFixedTime(new Date('2026-12-08T10:00:00')); await p.goto(ARQ); await p.waitForTimeout(5500); return p; };
@@ -1868,6 +1902,7 @@ async function auditoriaDez(b) {
     secao('Contas fixas perguntam se já saíram'); await fixoPergunta(b);
     secao('Extrato da semana (Pix não avisa)'); await extratoSemana(b);
     secao('De onde vai sair'); await deOndeSai(b);
+    secao('Quando cada coisa da viagem sai'); await quandoCadaItem(b);
     secao('Voltar para o mês atual'); await voltarMesAtual(b);
     secao('De onde sai cada item do plano'); await origemDosItens(b);
     secao('Visual do bolso'); await visualDoBolso(b);

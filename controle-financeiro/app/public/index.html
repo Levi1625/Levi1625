@@ -6,7 +6,7 @@
 <link rel="icon" href="icon-192.png"><link rel="apple-touch-icon" href="icon-180.png">
 <meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Bolso em Dia"><meta name="apple-mobile-web-app-status-bar-style" content="default">
-<script>window.__versao = '24/12 00:15';</script>
+<script>window.__versao = '24/12 13:33';</script>
 <style>*,*::before,*::after{box-sizing:border-box}html,body{margin:0;padding:0}</style>
 <script src="shim.js"></script>
 </head><body>
@@ -2122,9 +2122,9 @@ function vHoje() {
     .map((r, i) => ({...r, i})).sort((a, b) => (b.x.passou > 0.5) - (a.x.passou > 0.5) || (b.x.passou > 0.5 ? b.x.passou - a.x.passou : 0) || a.i - b.i);
   const linhaL = r => `<div class="lw" data-g="${r.g}">${linhaF(r.x.c, r.nome, brl0(r.v), `<span class="tag ${r.g === 'com' && vazio ? 'tag-w' : ''}">${r.tag}</span> ${subF(r.x, r.v, r.B, r.nm, r.base)}`, (r.x.passou > 0.5 || r.x.proj > 0.5 || r.x.base > 0.5) ? (pv => `<span class="fbar"><i class="${r.x.passou > 0.5 ? 'pas' : ''}" style="width:${r.x.passou > 0.5 ? 100 : pv > 0.5 ? clamp(r.x.gasto / pv * 100, 0, 100).toFixed(0) : 0}%"></i></span>`)(r.x.proj || r.x.base || 0) : '')}${r.x.passou > 0.5 && !soVer() ? `<button class="btn sm manter" data-a="projManter" data-c="${esc(r.x.c)}" data-m="${m}" data-v="${r2(r.x.gasto)}">Manter ${brl0(r.x.gasto)} só em ${mesAb}</button>` : ''}</div>`;
   // os itens dos planos que saem neste mês entram na mesma lista, com a fonte de cada pedaço (as mesmas partes da projeção)
-  const plM = objsAtivos().filter(o => ['viagem', 'plano'].includes(tipoCx(o)) && !o.voltou && (o.itens || []).length).map(o => { const G = {}; origemPlano(o).filter(g => g.mc === m).forEach(g => { const y = G[g.iid] = G[g.iid] || {iid:g.iid, n:g.n, v:0, fs:{}}; y.v += g.v; const t = g.f === 'cx' ? 'da caixinha' : !g.f ? (g.sal ? 'do salário' : 'da conta') : g.f === 'vale' ? 'sai do vale' : `${(cartao(g.f.slice(3)) || {}).nome || 'cartão'}, fatura ${ymLabel(g.m)}`; y.fs[t] = (y.fs[t] || 0) + g.v; });
+  const plM = objsAtivos().filter(o => ['viagem', 'plano'].includes(tipoCx(o)) && !o.voltou && (o.itens || []).length).map(o => { const G = {}, QP = ehViagem(o) ? quandoPlano(o) : null, QD = iid => { if (!QP) return ''; const a = QP.sem.find(x => x.it.id === iid); if (a) return 'marcar o dia'; const g = QP.meses.find(x => x.m === m), y = g && g.L.find(x => x.it.id === iid); return y ? diasTxt(y) : ''; }; origemPlano(o).filter(g => g.mc === m).forEach(g => { const y = G[g.iid] = G[g.iid] || {iid:g.iid, n:g.n, v:0, fs:{}, q:QD(g.iid)}; y.v += g.v; const t = g.f === 'cx' ? 'da caixinha' : !g.f ? (g.sal ? 'do salário' : 'da conta') : g.f === 'vale' ? 'sai do vale' : `${(cartao(g.f.slice(3)) || {}).nome || 'cartão'}, fatura ${ymLabel(g.m)}`; y.fs[t] = (y.fs[t] || 0) + g.v; });
     const L = Object.values(G).filter(y => y.v > 0.5).sort((a, b) => b.v - a.v), t = sum(L, y => y.v), iv = inteiros(L.map(y => y.v), Math.round(t)); L.forEach((y, i) => { y.i = iv[i]; }); return {o, L, t}; }).filter(x => x.L.length);
-  const linhaP = (o, y) => { const fs = Object.entries(y.fs).filter(x => x[1] > 0.5); return `<button class="li" data-a="itemLancs" data-o="${o.id}" data-i="${y.iid}" style="align-items:flex-start">${catIco('Viagens', 'despesa', 'sm')}<span class="tx"><span class="t1">${esc(y.n)}</span><span class="t2" style="white-space:normal">${fs.map(([t, v]) => `<span class="tag">${esc(t)}${fs.length > 1 ? ` ${brl0(v)}` : ''}</span>`).join(' ')}</span></span><span class="am">${brl0(y.i)}</span></button>`; };
+  const linhaP = (o, y) => { const fs = Object.entries(y.fs).filter(x => x[1] > 0.5); return `<button class="li" data-a="itemLancs" data-o="${o.id}" data-i="${y.iid}" style="align-items:flex-start">${catIco('Viagens', 'despesa', 'sm')}<span class="tx"><span class="t1">${esc(y.n)}</span><span class="t2" style="white-space:normal">${fs.map(([t, v]) => `<span class="tag">${esc(t)}${fs.length > 1 ? ` ${brl0(v)}` : ''}</span>`).join(' ')}${y.q ? ` ${y.q === 'marcar o dia' ? '<span class="tag tag-w">falta marcar o dia</span>' : esc(y.q)}` : ''}</span></span><span class="am">${brl0(y.i)}</span></button>`; };
   const planosF = plM.map(({o, L, t}) => `<div class="plF" data-o="${o.id}"><div class="row small" style="justify-content:space-between;padding:10px 2px 4px;border-top:1px solid var(--line)"><b>${esc(nomeObj(o))} (em ${mesAb})</b><b class="num">${brl0(t)}</b></div>${L.slice(0, 4).map(y => linhaP(o, y)).join('')}${L.length > 4 ? `<details><summary class="lnk small" style="padding:8px 2px;cursor:pointer">Ver mais ${L.length - 4} ${L.length > 5 ? 'itens' : 'item'}</summary>${L.slice(4).map(y => linhaP(o, y)).join('')}</details>` : ''}</div>`).join('');
   const orM = sh != null && plM.length ? origemMes(m) : [];
   if (rows.length || plM.length) h += `<section class="sec2" id="faltaGastar"><div class="sec2-h"><h2>Falta gastar em ${MESL[m0 - 1].toLowerCase()}</h2><button class="lnk" data-a="porDiaDet">Como calculei</button></div><p class="small muted" style="margin:-4px 0 4px">${rest} dia${rest === 1 ? '' : 's'} (com hoje) · dia a dia pelo projetado${DDh.mudou ? '' : DDh.teto ? ' (pelo teto do mês)' : ' (média dos últimos meses)'} · toque num item para mudar</p>
@@ -2326,6 +2326,16 @@ function periodoViagem(o) {
   const ps = passosDe(o).map(p => p.d).filter(d => d && d.slice(0, 7) === ref).sort();
   return ps.length > 1 ? [ps[0], ps[ps.length - 1]] : [`${ref}-01`, `${ref}-${pad(diasNoMes(ref))}`];
 }
+// Mês sem dia certo: no mês à frente, o dia em que entra o maior dinheiro dele; no mês de agora, aos poucos até o fim dele
+function datasMes(m) { const T = hoje();
+  if (m <= ymNow()) { const nd = diasNoMes(m), out = []; for (let d = m === ymNow() ? +T.slice(8) : nd; d <= nd; d++) out.push(`${m}-${pad(d)}`); return {modo:'periodo', mes:m, datas:out.map(d => ({d, p:1 / out.length}))}; }
+  const r = fixosAtivos(m).filter(f => f.tipo === 'receita' && walletRec(f) === 'conta').sort((a, b) => valorFixo(b, m) - valorFixo(a, m))[0];
+  return {modo:'data', mes:m, datas:[{d:`${m}-${pad(Math.min(diasNoMes(m), Math.max(1, r ? diaFixo(r, m) : 1)))}`, p:1}]}; }
+// O dia que a pessoa marcou na linha (it.qd): um ou mais dias com o valor de cada um, um mês sem dia certo, ou aos poucos entre dois dias
+function datasQd(q) { if (!q) return null;
+  if (q.t === 'mes' && q.m) return datasMes(q.m);
+  if (q.t === 'per' && q.a && q.b && q.a <= q.b) { const ds = []; for (let d = q.a; d <= q.b && ds.length < 400; d = maisDia(d, 1)) ds.push(d); return {modo:'periodo', datas:ds.map(d => ({d, p:1 / ds.length}))}; }
+  const ds = (q.ds || []).filter(x => x.d), t = sum(ds, x => +x.v || 0); return ds.length ? {modo:'data', datas:ds.map(x => ({d:x.d, p:t > 0 ? (+x.v || 0) / t : 1 / ds.length}))} : null; }
 function datasQuando(txt, ref, per) {
   const q = norm(txt || '').replace(/\s+/g, ' '), dt = (d, mo) => { const y = anoPerto(ref, mo), nd = diasNoMes(`${y}-${pad(mo)}`); return `${y}-${pad(mo)}-${pad(Math.min(nd, Math.max(1, d)))}`; };
   const dias = (a, b) => { const out = []; for (let x = a; x <= b && out.length < 400; x = maisDia(x, 1)) out.push(x); return out; };
@@ -2342,6 +2352,9 @@ function datasQuando(txt, ref, per) {
   const base = per0.size ? [...per0].sort() : null;
   if (wd.size) { const ds = (base || dias(per[0], per[1])).filter(x => wd.has(new Date(x + 'T12:00').getDay())); if (ds.length) return {modo:'data', datas:igual(ds)}; }
   if (base) return {modo:'periodo', datas:igual(base)};
+  if (/\bna chegada\b/.test(q)) return {modo:'data', chegada:true, datas:igual([per[0]])};
+  const mn = q.match(/\b(?:em|no mes de)\s+(janeiro|fevereiro|marco|abril|maio|junho|julho|agosto|setembro|outubro|novembro|dezembro)\b/);
+  if (mn) { const mo = MESL.findIndex(x => norm(x) === mn[1]) + 1; return datasMes(`${anoPerto(ref, mo)}-${pad(mo)}`); }
   return {modo:'periodo', semData:true, datas:igual(dias(per[0], per[1]))};
 }
 // Os dias de cada item de uma viagem (cache por plano). "sem" = o que não tem item, espalhado pela viagem.
@@ -2395,7 +2408,7 @@ function origemLinhas(o, total = 'Ainda previsto') { const G = {}; origemPlano(o
 // Uma linha do plano, em texto curto: "vale R$ 1.125 (dez) · conta R$ 375 (jan)"
 function origemItemTxt(o, iid) { const G = {}; origemPlano(o).filter(g => g.iid === iid).forEach(g => { const n = origemNome(g) + (g.auto ? ', o vale não cobre' : ''); G[n] = (G[n] || 0) + g.v; });
   return Object.entries(G).filter(x => x[1] > 0.5).map(([n, v]) => `${esc(n)} <b class="num">${brl0(v)}</b>`).join(' · '); }
-const origemItemHTML = (o, it) => { const t = origemItemTxt(o, it.id); return t ? `<div class="small gi-orig">${t}${soVer() || o.status === 'concluido' || o.voltou ? '' : ` · <button class="lnk small" data-a="rateio" data-o="${o.id}" data-i="${it.id}">Mudar de onde sai</button>`}</div>` : ''; };
+const origemItemHTML = (o, it) => { const t = origemItemTxt(o, it.id); return t ? `<div class="small gi-orig">${t}${soVer() || o.status === 'concluido' || o.voltou ? '' : ` · <button class="lnk small" data-a="rateio" data-o="${o.id}" data-i="${it.id}">Mudar de onde sai</button>${ehViagem(o) ? ` · <button class="lnk small" data-a="diaItem" data-o="${o.id}" data-i="${it.id}">${semDia(o, it) ? 'Marcar o dia' : 'Mudar o dia'}</button>` : ''}`}</div>` : ''; };
 // Tudo o que ainda falta gastar neste mês (dia a dia, comida e planos), por fonte: as mesmas linhas da projeção
 function origemMes(m = ymNow()) { const p = projMes(m), cob = (fluxo().find(x => x.m === m) || {}).cobre || 0, G = {}, g = (k, t, n, v) => { const y = G[k] = G[k] || {t, v:0, its:{}}; y.v += v; y.its[n] = (y.its[n] || 0) + v; };
   const gasto = l => l.tipo === 'previsto' || (l.tipo === 'objetivo' && l.oid && ['viagem', 'plano'].includes(tipoCx(S.objs.find(o => o.id === l.oid) || {})));
@@ -2405,10 +2418,28 @@ function origemMes(m = ymNow()) { const p = projMes(m), cob = (fluxo().find(x =>
   projMes(m, histVar(), false, true).filter(gasto).forEach(l => g('3' + l.lugar, `${esc(l.lugar.replace('Crédito ', ''))} (fatura)`, nm(l), l.v));
   const L = Object.keys(G).sort().map(k => ({t:G[k].t, v:G[k].v, its:Object.entries(G[k].its).map(([n, v]) => ({n, v})).sort((a, b) => b.v - a.v)})).filter(y => y.v > 0.5);
   return L.length ? [...L, {t:`Falta gastar em ${MESL[+m.slice(5) - 1].toLowerCase()}`, v:sum(L, y => y.v)}] : []; }
+// Quando cada coisa sai (Guia): por mês e dia, o que ainda está previsto em cada linha. Sem dia marcado (ou com o dia que já passou) fica num grupo só, pedindo o dia.
+const AOS_POUCOS = /todo dia|todos os dias|por dia|\/ ?dia|por semana|durante|aos poucos/;
+const nomeIt = it => String(it.cat || '').replace(/\s*\(.*\)\s*$/, '');
+function semDia(o, it) { const x = diasPlano(o).itens[it.id], T = hoje(); if (it === impItem(o)) return ''; return prevItens(o)[it.id].venceu || (x && x.datas.length && x.datas.every(z => z.d < T)) ? 'passou' : x && x.semData && !AOS_POUCOS.test(norm(it.quando || '')) ? 'sem' : ''; }
+function quandoPlano(o) { const PP = partesPlano(o), PV = prevItens(o), DV = diasViagem(o), G = {}, sem = [];
+  (o.itens || []).forEach(it => { const v = PV[it.id].v; if (!(v > 0.5)) return; const fs = [...new Set(PP[it.id].filter(q => q.v > 0.5).map(q => fonteNome(fonteK(q.meio))))], sd = semDia(o, it);
+    if (sd) { sem.push({it, v, fs, sd}); return; }
+    const x = DV.itens[it.id] || DV.sem, M = {}, mes0 = (diasPlano(o).itens[it.id] || {}).mes;
+    x.datas.forEach(z => { const d = diaReal(z.d), y = M[d.slice(0, 7)] = M[d.slice(0, 7)] || {it, v:0, fs, ds:new Set(), modo:x.modo, mes:!!mes0}; y.v += v * z.p; y.ds.add(d); });
+    Object.entries(M).forEach(([m, y]) => { y.ds = [...y.ds].sort(); (G[m] = G[m] || []).push(y); }); });
+  return {meses:Object.keys(G).sort().map(m => ({m, v:sum(G[m], y => y.v), L:G[m].sort((a, b) => a.ds[0].localeCompare(b.ds[0]) || b.v - a.v)})), sem:sem.sort((a, b) => b.v - a.v)}; }
+const diasTxt = y => { const n = d => +d.slice(8), a = y.ds; return y.mes ? 'no mês, sem dia certo' : y.modo === 'data' ? (a.length > 1 ? `dias ${eJunta(a.map(n).map(String))}` : `dia ${n(a[0])}`) : a.length > 1 ? `aos poucos, do dia ${n(a[0])} ao ${n(a[a.length - 1])}` : `dia ${n(a[0])}`; };
+function quandoHTML(o) { const Q = quandoPlano(o), ro = soVer() || o.status === 'concluido'; if (!Q.meses.length && !Q.sem.length) return '';
+  const tot = [...Q.sem, ...Q.meses], iv = inteiros([sum(Q.sem, x => x.v), ...Q.meses.map(x => x.v)], Math.round(sum([...Q.sem.map(x => x.v), ...Q.meses.map(x => x.v)], v => v)));
+  const lin = (x, i, sub) => `<div class="ri"><span class="tx"><span class="t1">${esc(nomeIt(x.it))}</span><span class="t2" style="white-space:normal">${sub} · ${esc(eJunta(x.fs))}</span></span><span class="v num">${brl0(i)}</span>${ro ? '' : `<button class="btn sm" data-a="diaItem" data-o="${o.id}" data-i="${x.it.id}">${x.sd ? 'Marcar o dia' : 'Mudar'}</button>`}</div>`;
+  const grupo = (t, v, L, sub) => { const li = inteiros(L.map(x => x.v), v); return `<div class="vgq-g"><div class="row" style="justify-content:space-between;padding:12px 0 2px"><b>${t}</b><b class="num">${brl0(v)}</b></div>${L.map((x, i) => lin(x, li[i], sub(x))).join('')}</div>`; };
+  return `<section id="vgQuando" style="margin-top:16px"><h3 style="margin:0">Quando cada coisa sai</h3>${Q.sem.length ? grupo('Falta marcar o dia', iv[0], Q.sem, x => x.sd === 'passou' ? `era ${esc(x.it.quando || 'antes')}, já passou` : `${esc(x.it.quando || 'sem dia')}, contando aos poucos`) : ''}${Q.meses.map((g, i) => grupo(ymLong(g.m), iv[i + 1], g.L, diasTxt)).join('')}
+    <div class="row" style="justify-content:space-between;padding:12px 0 0;border-top:2px solid var(--ink)"><b>Ainda previsto</b><b class="num">${brl0(sum(iv, x => x))}</b></div></section>`; }
 // Os dias que o plano diz (o "quando" de cada item), sem olhar o que já saiu
 function diasPlano(o) { const C = cacheDados(); C.dp = C.dp || new Map(); if (C.dp.has(o)) return C.dp.get(o);
   const per = periodoViagem(o), ref = o.alvo || ymNow(), r = {per, itens:{}, sem:datasQuando('', ref, per)};
-  (o.itens || []).forEach(it => { let x = datasQuando(it.quando || '', ref, per); if (x.semData && it.cat) { const y = datasQuando(it.cat, ref, per); if (!y.semData) x = y; } r.itens[it.id] = x; });
+  (o.itens || []).forEach(it => { const qd = datasQd(it.qd); if (qd) { r.itens[it.id] = qd; return; } let x = datasQuando(it.quando || '', ref, per); if (x.semData && it.cat) { const y = datasQuando(it.cat, ref, per); if (!y.semData) x = y; } if (x.chegada && it.cat) { const y = datasQuando(it.cat, ref, per); if (!y.semData && !y.chegada) x = {modo:'data', datas:[{d:y.datas.map(z => z.d).sort()[0], p:1}]}; } r.itens[it.id] = x; });
   C.dp.set(o, r); return r; }
 // Quanto cada linha (item) ainda vai gastar. É a conta única: Hoje, Mês, Ano, Guia e o vale usam esta previsão.
 // Linha encerrada: nada. Valor que a pessoa pôs (it.proj): ele, menos o que saiu depois. Viagem andando (do 4º dia em diante): linha aberta
@@ -2432,7 +2463,7 @@ function prevItens0(o) {
         x.modo = 'media'; x.media = r2(media); x.un = vez ? 'vez' : 'dia'; x.n = fut.length; x.ate = fut[fut.length - 1]; x.v = r2(Math.max(0, tot - sDepois)); if (tot > 0) x.datas = w.filter(z => z.v > 0).map(z => ({d:z.d, p:z.v / tot})); if (!vez) x.dmodo = 'periodo'; }
       else { x.v = r2(resto);
         if (x.v < 0.5 && t.gasto > 0.5 && !antesDaViagem && fut.length && dq.length) { x.media = r2(t.prev / dq.length); x.un = vez ? 'vez' : 'dia'; x.n = fut.filter(d => d > T).length; x.v = r2(Math.max(0, x.media * x.n - sDepois)); x.modo = 'porDia'; fut = fut.filter(d => d > T); }
-        if (fut.length) x.datas = igual(fut); if (x.venceu) x.dmodo = 'periodo'; }
+        if (fut.length) { const w = {}; q.datas.forEach(z => { w[z.d] = (w[z.d] || 0) + z.p; }); const t = sum(fut, d => w[d] || 0); x.datas = !x.venceu && t > 0 ? fut.map(d => ({d, p:(w[d] || 0) / t})) : igual(fut); } if (x.venceu) x.dmodo = 'periodo'; }
     } else x.v = r2(falta);
     x.sug = x.v;
     // o valor que a pessoa pôs manda (desconta o que saiu depois); gastou tudo e a linha segue aberta: volta para a média
@@ -5993,7 +6024,7 @@ F.movInv = async fm => { const d = Object.fromEntries(new FormData(fm)); const i
   try { await put(COLS.inv, i.id, {...strip(i), movs:[...(i.movs || []), mv]}); toast('Registrado'); closeSheet(); } catch (_) {} };
 
 // objetivos
-function itemRow(it = {}) { return `<div class="item-row" data-iid="${esc(it.id || uid())}"><input aria-label="Quando" class="it-q" value="${esc(it.quando || '')}" placeholder="Quando (ex.: 06/12)" style="grid-column:1/-1;font-size:16px;padding:6px 9px;order:5"><input aria-label="Como pagar" class="it-o" value="${esc(it.onde || '')}" placeholder="Como e onde pagar (ex.: Pix da caixinha Férias)" style="grid-column:1/-1;font-size:16px;padding:6px 9px;order:6"><input aria-label="Item" class="it-cat" value="${esc(it.cat || '')}" placeholder="Categoria"><input aria-label="Valor previsto" class="it-v" inputmode="decimal" value="${fv(it.prev)}" placeholder="R$ 0"><button class="ib" type="button" data-a="rmItem" aria-label="Remover">✕</button><select class="it-m" aria-label="De onde sai" style="grid-column:1/-1;border:1px solid var(--line);background:var(--surface);border-radius:8px;padding:5px 8px;font-size:.8rem;color:var(--muted)">${opt('', 'Sai de: conta (dinheiro guardado)', !it.meio)}${opt('va', 'Sai de: vale alimentação', it.meio === 'va')}${opt('vr', 'Sai de: vale refeição', it.meio === 'vr')}${S.cartoes.map(c => opt('cc:' + c.id, 'Sai de: crédito ' + c.nome, it.meio === 'cc:' + c.id)).join('')}</select></div>`; }
+function itemRow(it = {}) { return `<div class="item-row" data-iid="${esc(it.id || uid())}"><input aria-label="Quando" class="it-q" value="${esc(it.quando || '')}" placeholder="Quando (ex.: 06/12 ou em março)" style="grid-column:1/-1;font-size:16px;padding:6px 9px;order:5"><input aria-label="Como pagar" class="it-o" value="${esc(it.onde || '')}" placeholder="Como e onde pagar (ex.: Pix da caixinha Férias)" style="grid-column:1/-1;font-size:16px;padding:6px 9px;order:6"><input aria-label="Item" class="it-cat" value="${esc(it.cat || '')}" placeholder="Categoria"><input aria-label="Valor previsto" class="it-v" inputmode="decimal" value="${fv(it.prev)}" placeholder="R$ 0"><button class="ib" type="button" data-a="rmItem" aria-label="Remover">✕</button><select class="it-m" aria-label="De onde sai" style="grid-column:1/-1;border:1px solid var(--line);background:var(--surface);border-radius:8px;padding:5px 8px;font-size:.8rem;color:var(--muted)">${opt('', 'Sai de: conta (dinheiro guardado)', !it.meio)}${opt('va', 'Sai de: vale alimentação', it.meio === 'va')}${opt('vr', 'Sai de: vale refeição', it.meio === 'vr')}${S.cartoes.map(c => opt('cc:' + c.id, 'Sai de: crédito ' + c.nome, it.meio === 'cc:' + c.id)).join('')}</select></div>`; }
 const meioNome = mm => !mm ? 'conta' : mm === 'va' ? 'vale alimentação' : mm === 'vr' ? 'vale refeição' : mm.startsWith('cc:') ? 'crédito ' + (cartao(mm.slice(3))?.nome || '') : mm;
 function parseAgenda(txt) {
   const out = []; let ano = new Date().getFullYear(), ult = null;
@@ -6172,6 +6203,30 @@ F.rateio = async fm => { const o = S.objs.find(x => x.id === fm.o.value), it = o
   const p = cs.filter(x => x.v > 0.005).map(x => ({meio:x.meio, v:r2(x.v)})), t = r2(sum(p, x => x.v)); if (!p.length) return toast('Informe de onde sai. Para não gastar mais nela, use Terminei este item.');
   const g = saiuFonte(o, it), tg = objTetos(o)[it.id].gasto;
   return gravaItem(o, it.id, n => { if (p.length === 1 && fonteK(p[0].meio) === fonteK(it.meio)) delete n.rateio; else n.rateio = {p, g}; if (Math.abs(t - (+fm.tot.value)) >= 0.5) n.proj = {v:t, g:tg, d:hoje()}; }, `Sai ${p.map(x => `${fonteNome(fonteK(x.meio))} ${brl0(x.v)}`).join(', ')}: Hoje, Mês e Ano já seguem`); };
+// Marcar o dia da linha: um dia (ou mais, com o valor de cada um), um mês sem dia certo, ou aos poucos entre dois dias. Hoje, Mês, Ano e calendário seguem.
+const diaRow = (d, v) => `<div class="f2 dq-r"><label class="fld"><span>Dia</span><input type="date" data-dqd value="${d || ''}"></label><label class="fld"><span>Valor</span><input data-dqv inputmode="decimal" value="${v > 0 ? fv(r2(v)) : ''}" placeholder="0"></label></div>`;
+A.diaItem = el => { const o = S.objs.find(x => x.id === el.dataset.o), it = o && (o.itens || []).find(x => x.id === el.dataset.i); if (!it) return; const v = prevItens(o)[it.id].v, x = diasPlano(o).itens[it.id], T = hoje(), sd = semDia(o, it), fut = x.datas.filter(z => z.d >= T), t = sum(fut, z => z.p), modo = sd ? 'dia' : x.mes ? 'mes' : x.modo === 'periodo' ? 'per' : 'dia', per = diasPlano(o).per;
+  const rows = modo === 'dia' && !sd && fut.length && fut.length <= 12 ? fut.map(z => diaRow(z.d, v * z.p / t)).join('') : diaRow('', v), a = fut.length ? fut[0].d : T, b = fut.length ? fut[fut.length - 1].d : per[1] >= T ? per[1] : T;
+  openSheet(`Quando: ${nomeIt(it)}`, `<form class="form" data-f="diaItem"><input type="hidden" name="o" value="${o.id}"><input type="hidden" name="i" value="${it.id}">
+    <p class="small" style="margin:0">Ainda previsto: <b class="num">${brl0(v)}</b>${it.quando ? `. No plano estava: ${esc(it.quando)}` : ''}.</p>
+    <label class="fld"><span>Quando vai ser</span><select name="q" id="dq-q">${opt('dia', 'Em um dia certo (ou mais de um)', modo === 'dia')}${opt('mes', 'Em um mês, sem dia certo', modo === 'mes')}${opt('per', 'Aos poucos, entre dois dias', modo === 'per')}</select></label>
+    <div data-dq="dia"><div id="dq-rows">${rows}</div><button class="btn sm" type="button" data-a="diaMais" style="margin-top:8px">+ Outro dia</button></div>
+    <div data-dq="mes" class="f2"><label class="fld"><span>Mês</span><input type="month" name="m" min="${ymNow()}" value="${x.mes && x.mes >= ymNow() ? x.mes : ymNow()}"></label><label class="fld"><span>Valor</span><input name="vm" inputmode="decimal" value="${fv(r2(v))}"></label></div>
+    <div data-dq="per"><div class="f2"><label class="fld"><span>Do dia</span><input type="date" name="a" value="${a}"></label><label class="fld"><span>Até</span><input type="date" name="b" value="${b}"></label></div><label class="fld"><span>Valor</span><input name="vp" inputmode="decimal" value="${fv(r2(v))}"></label></div>
+    <p class="hint">Hoje, Mês, Ano e o calendário passam a contar no dia que você marcar. Já comprou tudo? Use Terminei este item.</p>
+    <div class="form-actions"><button class="btn pri" type="submit">Salvar</button></div></form>`); dqVer(); };
+const dqVer = () => { const q = $('#dq-q'); if (q) $$('[data-dq]').forEach(e => { e.hidden = e.dataset.dq !== q.value; e.style.display = e.hidden ? 'none' : ''; }); };
+document.addEventListener('change', e => { if (e.target.id === 'dq-q') dqVer(); });
+A.diaMais = () => { const w = $('#dq-rows'); if (w && w.children.length < 12) w.insertAdjacentHTML('beforeend', diaRow('', 0)); };
+F.diaItem = async fm => { const o = S.objs.find(x => x.id === fm.o.value), it = o && o.itens.find(x => x.id === fm.i.value); if (!it) return; const T = hoje(), q = fm.q.value, dm = d => `${d.slice(8)}/${d.slice(5, 7)}`; let qd, v, txt;
+  if (q === 'dia') { const L = $$('.dq-r', fm).map(r => ({d:$('[data-dqd]', r).value, v:parseValor($('[data-dqv]', r).value) || 0})).filter(x => x.d || x.v > 0);
+    if (!L.length || L.some(x => !x.d || !(x.v > 0))) return toast('Ponha o dia e o valor de cada compra.'); if (L.some(x => x.d < T)) return toast('Esse dia já passou. Já comprou? Lance o gasto ou toque em Terminei este item.');
+    const G = {}; L.forEach(x => { G[x.d] = r2((G[x.d] || 0) + x.v); }); const ds = Object.keys(G).sort().map(d => ({d, v:G[d]})); qd = {t:'dia', ds}; v = r2(sum(ds, x => x.v)); txt = eJunta(ds.map(x => dm(x.d))); }
+  else if (q === 'mes') { if (!fm.m.value || fm.m.value < ymNow()) return toast('Escolha o mês.'); v = parseValor(fm.vm.value); qd = {t:'mes', m:fm.m.value}; txt = `em ${ymLong(fm.m.value).toLowerCase()}`; }
+  else { if (!fm.a.value || !fm.b.value || fm.b.value < fm.a.value || fm.b.value < T) return toast('Confira os dois dias.'); v = parseValor(fm.vp.value); const a = fm.a.value < T ? T : fm.a.value; qd = {t:'per', a, b:fm.b.value}; txt = `de ${dm(a)} a ${dm(fm.b.value)}`; }
+  if (!(v > 0)) return toast('Informe o valor.');
+  const g = objTetos(o)[it.id].gasto, pv = prevItens(o)[it.id].v;
+  return gravaItem(o, it.id, n => { n.qd = qd; n.quando = txt; if (g > 0.5 || n.proj || Math.abs(v - pv) >= 0.5) n.proj = {v:r2(v), g, d:T}; }, `${nomeIt(it)}: ${brl0(v)} ${/^(em|de) /.test(txt) ? txt : 'em ' + txt}`); };
 A.rateioTira = el => { const o = S.objs.find(x => x.id === el.dataset.o); return o && gravaItem(o, el.dataset.i, n => { delete n.rateio; }, 'Voltou para a fonte do plano'); };
 // o que o vale não cobre: na conta (padrão) ou no cartão principal
 const botFaltaVale = o => { if (soVer()) return ''; const PP = partesPlano(o), a = Object.values(PP).flat().filter(q => q.auto && q.v > 0.5), c = cartaoPrincipal(); if (!a.length || !c) return ''; const no = a.some(q => q.meio);
@@ -6214,6 +6269,7 @@ function objGuiaHTML(o) {
       ${t.fechado ? '' : origemItemHTML(o, it)}
       ${o.status !== 'concluido' && !ro && (g || it.fechado) ? `<div><button class="lnk small" data-a="fecharItem" data-o="${o.id}" data-i="${it.id}">${it.fechado ? 'Reabrir item' : 'Terminei este item'}</button></div>` : ''}</div>`; };
   return `${painel}
+    ${ehViagem(o) && !R.voltou ? quandoHTML(o) : ''}
     <div class="row" style="justify-content:space-between;align-items:baseline;margin-top:14px;gap:8px;flex-wrap:wrap"><h3 style="margin:0">${R.anda ? 'Cada item: quanto ainda está previsto' : 'Cada item: quanto ainda pode'}</h3>${ro || o.status === 'concluido' ? '' : `<button class="btn sm" data-a="itemNovo" data-id="${o.id}">+ Item não previsto</button>`}</div>
     <p class="small muted" style="margin-top:6px"><b>Toque num item</b> para ver o que já saiu nele e trocar o item de um gasto lançado errado. ${R.anda ? 'Item aberto segue previsto pela média do que já saiu, mesmo que tenha passado do planejado. Acabou? Toque em <b>Terminei este item</b>. Quer outro valor? <b>Mudar previsão</b>.' : `Passou num item? O excesso sai dos outros itens da mesma fonte (vale com vale, conta com conta), proporcional ao que falta em cada um. Gastou menos e não vai usar o resto? Toque em <b>Terminei este item</b>: a sobra vai para os outros. Ao lançar, diga o item (ex.: <i>almoço 45 alimentação férias</i>).`}</p>
     <div class="gitens">${its.map(itemHTML).join('')}</div>
@@ -6333,7 +6389,7 @@ A.planoIAajustar = () => { if (!S.planoIA) return; const o = planoIAfinal(); S.p
 A.editObj = el => formObj(S.objs.find(x => x.id === el.dataset.id));
 F.obj = async fm => {
   const d = Object.fromEntries(new FormData(fm)); const old = S.objs.find(x => x.id === d.id);
-  const itens = $$('.item-row', fm).map(r => ({id:r.dataset.iid, cat:$('.it-cat', r).value.trim(), prev:r2(parseValor($('.it-v', r).value) || 0), ...($('.it-m', r).value ? {meio:$('.it-m', r).value} : {}), ...($('.it-q', r).value.trim() ? {quando:$('.it-q', r).value.trim()} : {}), ...($('.it-o', r).value.trim() ? {onde:$('.it-o', r).value.trim()} : {}), ...(() => { const a = old && (old.itens || []).find(x => x.id === r.dataset.iid) || {}, k = {}; ['fechado', 'proj', 'naoPrevisto', 'rateio', 'faltaVale'].forEach(c => { if (a[c]) k[c] = a[c]; }); return k; })()})).filter(it => it.cat);
+  const itens = $$('.item-row', fm).map(r => ({id:r.dataset.iid, cat:$('.it-cat', r).value.trim(), prev:r2(parseValor($('.it-v', r).value) || 0), ...($('.it-m', r).value ? {meio:$('.it-m', r).value} : {}), ...($('.it-q', r).value.trim() ? {quando:$('.it-q', r).value.trim()} : {}), ...($('.it-o', r).value.trim() ? {onde:$('.it-o', r).value.trim()} : {}), ...(() => { const a = old && (old.itens || []).find(x => x.id === r.dataset.iid) || {}, k = {}; ['fechado', 'proj', 'naoPrevisto', 'rateio', 'faltaVale'].forEach(c => { if (a[c]) k[c] = a[c]; }); if (a.qd && (a.quando || '') === $('.it-q', r).value.trim()) k.qd = a.qd; return k; })()})).filter(it => it.cat);
   const o = {...(old ? strip(old) : {movs:[]}), nome:d.nome.trim(), tipo:d.tipo, alvo:d.alvo, itens, passos:parseAgenda(d.agenda), guia:(d.guia || '').trim(), status:d.concluido ? 'concluido' : 'ativo'};
   try { await put(COLS.objs, d.id || null, o); toast('Objetivo salvo'); closeSheet(); } catch (_) {}
 };
