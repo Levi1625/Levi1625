@@ -1580,11 +1580,60 @@ async function planejamento(b) {
   ok(await p.evaluate(c => !(c in (window.__T.S.cfg.orc || {})), c), '"usar a média" volta a categoria para a média');
   ok(!erros.length, 'sem erro na página: ' + erros.join(' | ')); await p.close();
 }
+// O saldo depois de lançar, mudar, pagar e conferir: conta e vale sempre = conferido + entrou − saiu
+async function saldoCerto(b) {
+  const {p, erros} = await abrir(b, '2026-11-22'), H = '2026-11-22'; let mi = 0; const passa = () => p.clock.setFixedTime(new Date(new Date('2026-11-22T13:00:00').getTime() + ++mi * 6e4));
+  const L = async o => { await passa(); return p.evaluate(async o => { const ids = await window.__T.criarLanc({tipo:'despesa', cat:'Lazer', meio:'pix', nparc:1, ...o}); await new Promise(z => setTimeout(z, 350)); return ids[0]; }, o); };
+  const sal = () => p.evaluate(() => [window.__T.saldoHoje(), window.__T.saldoVAHoje()].map(x => Math.round(x * 100) / 100).join('/'));
+  const clica = async (a, d = {}) => { await passa(); await p.evaluate(([a, d]) => { const b = document.createElement('button'); b.dataset.a = a; Object.assign(b.dataset, d); document.body.appendChild(b); b.click(); b.remove(); }, [a, d]); await p.waitForTimeout(500); };
+  const cfg = async o => { await p.evaluate(async o => { await window.__T.saveCfg(o); }, o); await p.waitForTimeout(400); };
+  const edita = async (id, o) => { await clica('editLanc', {id}); await p.evaluate(o => { const f = document.querySelector('form[data-f=lanc]'); Object.entries(o).forEach(([k, v]) => { f[k].value = v; }); f.requestSubmit(); }, o); await p.waitForTimeout(900); };
+  const fecha = async () => { await clica('closeSheet'); };
+  const em = await p.evaluate(() => new Date(Date.now() - 6e4).toISOString()), velho = '2026-11-20T09:00:00.000Z';
+  await cfg({saldo:{v:1000, d:'2026-11-20', em:velho}, saldoVA:{v:500, d:'2026-11-20', em:velho}, faturasPagas:{}});
+  await p.evaluate(async () => { const T = window.__T; for (const l of T.S.lanc.filter(l => l.data >= '2026-11-20' && l.data <= '2026-11-22')) await T.put(T.COLS.lanc, l.id, {...l, data:'2026-11-10', noSd:'ja'}); }); await p.waitForTimeout(500);
+  const s0 = await sal(); ok(s0 === '1000/500', `parte do conferido (${s0})`);
+  // 1) cada tipo de lançamento, uma vez só
+  await L({valor:10, desc:'Pix', data:H}); await L({valor:20, desc:'Débito', data:H, meio:'debito'}); await L({valor:30, desc:'Vale', data:H, meio:'va', cat:'Mercado'}); await L({valor:5, desc:'VR', data:H, meio:'vr', cat:'Mercado'}); await L({tipo:'receita', valor:100, desc:'Entrou', data:H, cat:'Outras receitas'}); await L({tipo:'receita', valor:50, desc:'Vale caiu', data:H, meio:'va', cat:'Vale alimentação'});
+  await L({valor:77, desc:'Crédito', data:H, meio:'credito', cartaoId:await p.evaluate(() => window.__T.S.cartoes[0].id)}); await L({valor:88, desc:'Agendado', data:'2026-11-29'});
+  const s1 = await sal(); ok(s1 === '1070/515', `Pix, débito, VA, VR, entrada e vale que cai: cada um uma vez; crédito e agendado não mexem (${s1})`);
+  // 2) mudou só a conta: o vale não vira "conferido", e o gasto do vale de ontem lançado hoje desconta
+  await clica('saldoEdit'); const como = await p.innerText('#comoSaldo');
+  ok(/Conferido em 20/.test(como) && /Entrou depois/.test(como) && /No vale agora/.test(como), 'Conferir saldo mostra como chegou: conferido + entrou − saiu');
+  await p.fill('#sd-v', '900'); await p.click('form[data-f=saldo] button[type=submit]'); await p.waitForTimeout(700);
+  const v2 = await L({valor:64.8, desc:'Almoço de ontem', data:'2026-11-21', meio:'vr', cat:'Restaurantes e lanches'}), s2 = await sal();
+  ok(s2 === '900/450.2', `conferir só a conta não trava o vale: o almoço de ontem no VR desconta (${s2})`);
+  // 3) lançado depois, com data de antes do conferido: não mexe calado, pergunta
+  const a1 = await L({valor:40, desc:'Uber de ontem', data:'2026-11-21'}), a2 = await L({valor:15, desc:'Pão de ontem', data:'2026-11-21'}); await ir(p, '#hoje'); await p.waitForTimeout(300);
+  ok(await sal() === '900/450.2' && /2 lançamentos já estavam no saldo/.test(await p.innerText('.foraSd')), 'gasto de antes do saldo conferido: a Hoje pergunta se já estava no saldo');
+  await p.click(`.foraSd [data-a=sdResp][data-ids="${a1}"][data-r=tira]`); await p.waitForTimeout(900); await p.click(`.foraSd [data-a=sdResp][data-ids="${a2}"][data-r=ja]`); await p.waitForTimeout(900);
+  const s3 = await sal(); ok(s3 === '860/450.2' && !(await p.$('.foraSd')), `"Tirar" desconta, "Já estava" não (${s3})`);
+  // 4) mudar só a data não mexe no saldo, para trás e para frente
+  const m1 = await L({valor:33, desc:'Troca de data', data:H}); const s4 = await sal(); await edita(m1, {data:'2026-11-19'}); await fecha(); const s5 = await sal(); await edita(m1, {data:'2026-11-21'}); await fecha(); const s6 = await sal();
+  ok(s4 === '827/450.2' && s5 === s4 && s6 === s4, `mudar a data de um gasto que descontou não muda o saldo (${s4} → ${s5} → ${s6})`);
+  await edita(a2, {data:H}); const aberto = await p.evaluate(() => /O saldo da conta muda/.test(document.querySelector('#sheet').innerText) && !document.querySelector('#sheet').hidden); await fecha();
+  ok(await sal() === s4 && !aberto, 'mudar a data de um que já estava no saldo também não muda nem pergunta');
+  await edita(m1, {valor:'43'}); await fecha(); ok(await sal() === '817/450.2', `depois de mudar a data, corrigir o valor desconta só a diferença (${await sal()})`);
+  await edita(v2, {data:'2026-11-18'}); await fecha(); ok(await sal() === '817/450.2', 'no vale, mudar a data também não mexe no saldo');
+  // 5) apagar volta certo na conta e no vale
+  await p.evaluate(async ([a, b]) => { const T = window.__T; await T.S.db.collection(T.COLS.lanc).doc(a).delete(); await T.S.db.collection(T.COLS.lanc).doc(b).delete(); }, [m1, v2]); await p.waitForTimeout(700);
+  ok(await sal() === '860/515', `apagar devolve o valor inteiro para a conta e para o vale (${await sal()})`);
+  const va = await L({valor:12, desc:'Vale antigo', data:'2026-11-12', meio:'va', cat:'Mercado', noSd:'ja'}); await clica('editLanc', {id:va}); await p.click('[data-a=delLanc]'); await p.waitForTimeout(200); await p.click('[data-a=delLancS][data-s="1"]'); await p.waitForTimeout(900);
+  ok(await sal() === '860/527', `apagar um gasto antigo do vale: pergunta e devolve ao vale (${await sal()})`);
+  // 6) fatura: paga antes de conferir não sai de novo; paga hoje sai uma vez
+  const c = await p.evaluate(() => window.__T.S.cartoes[0].id), paga = async d => { await clica('pagarFatura', {id:c, m:'2026-11'}); await p.fill('#pf-v', '200'); await p.fill('form[data-f=pagarFatura] [name=d]', d); await p.click('form[data-f=pagarFatura] button[type=submit]'); await p.waitForTimeout(700); };
+  await paga('2026-11-20'); const f1 = await sal(); await paga(H); const f2 = await sal(); ok(f1 === '860/527' && f2 === '660/527', `fatura paga antes de conferir não sai duas vezes; paga hoje sai uma (${f1}, ${f2})`);
+  // 7) conferir de novo com o mesmo valor não muda nada
+  await clica('saldoEdit'); await p.click('form[data-f=saldo] button[type=submit]'); await p.waitForTimeout(700); ok(await sal() === '660/527', 'conferir sem mudar nada: o saldo fica igual');
+  ok(!erros.length, 'saldo certo: sem erro na página ' + erros.join(' | ')); await p.close();
+}
 async function saldoApagar(b) {
   const {p, erros} = await abrir(b, '2026-11-22');
   // conferiu o saldo hoje; um Pix de antes já estava dentro dele
   await p.evaluate(async () => { const T = window.__T; await T.criarLanc({tipo:'despesa', valor:40, desc:'Pix Antes Conferir', cat:'Lazer', data:'2026-11-20', meio:'pix', nparc:1}); await T.criarLanc({tipo:'despesa', valor:60, desc:'Pix Errado Antes', cat:'Lazer', data:'2026-11-19', meio:'pix', nparc:1}); await T.criarLanc({tipo:'despesa', valor:25, desc:'Pix Corrigir Antes', cat:'Lazer', data:'2026-11-18', meio:'pix', nparc:1});
-    await new Promise(r => setTimeout(r, 400)); await T.saveCfg({saldo:{v:1000, d:'2026-11-22', em:new Date(Date.now() - 1000).toISOString()}}); await new Promise(r => setTimeout(r, 400)); await T.criarLanc({tipo:'despesa', valor:30, desc:'Pix Depois Conferir', cat:'Lazer', data:'2026-11-22', meio:'pix', nparc:1}); });
+    await new Promise(r => setTimeout(r, 400)); await T.saveCfg({saldo:{v:1000, d:'2026-11-22', em:new Date().toISOString()}}); await new Promise(r => setTimeout(r, 400)); });
+  await p.clock.setFixedTime(new Date(await p.evaluate(() => Date.now() + 6e4)));   // lançou um minuto depois de conferir
+  await p.evaluate(async () => { const T = window.__T; await T.criarLanc({tipo:'despesa', valor:30, desc:'Pix Depois Conferir', cat:'Lazer', data:'2026-11-22', meio:'pix', nparc:1}); });
   await p.waitForTimeout(800);
   const sal = () => p.evaluate(() => window.__T.saldoHoje());
   const s0 = await sal(); ok(Math.abs(s0 - 970) < .01, `saldo = conferido 1.000 − Pix de depois 30 (${s0})`);
@@ -1907,6 +1956,7 @@ async function auditoriaDez(b) {
     secao('De onde sai cada item do plano'); await origemDosItens(b);
     secao('Visual do bolso'); await visualDoBolso(b);
     secao('Planejamento por categoria'); await planejamento(b);
+    secao('Saldo certo depois de cada lançamento'); await saldoCerto(b);
     secao('Apagar ou mudar lançamento de antes do saldo conferido'); await saldoApagar(b);
     secao('Auditoria de dezembro: fatura adiantada, viagem no cartão, parcelas, em dobro'); await auditoriaDez(b);
     secao('Mais de um controle no mesmo e-mail'); await controles(b);

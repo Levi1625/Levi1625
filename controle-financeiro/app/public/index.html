@@ -6,7 +6,7 @@
 <link rel="icon" href="icon-192.png"><link rel="apple-touch-icon" href="icon-180.png">
 <meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Bolso em Dia"><meta name="apple-mobile-web-app-status-bar-style" content="default">
-<script>window.__versao = '24/12 13:33';</script>
+<script>window.__versao = '24/12 13:50';</script>
 <style>*,*::before,*::after{box-sizing:border-box}html,body{margin:0;padding:0}</style>
 <script src="shim.js"></script>
 </head><body>
@@ -1103,6 +1103,7 @@ async function criarLanc(o) {
   if (o.revisar) base.revisar = true;
   if (o.fixoId) { base.fixoId = o.fixoId; base.refMes = o.refMes || o.data.slice(0, 7); }
   if (o.empId) base.empId = o.empId;
+  if (o.noSd) base.noSd = o.noSd;
   if (o.contaId && o.contaId !== PRINC && !o.cartaoId && !['va', 'vr'].includes(o.meio)) base.contaId = o.contaId;
   const c = o.cartaoId ? cartao(o.cartaoId) : null;
   const mes0 = o.mes || (c ? mesFatura(o.data, c) : o.data.slice(0, 7));
@@ -1557,8 +1558,8 @@ function faltaHTML(m, so = false) {
 }
 A.ritmoTira = async el => { const r = {...(S.cfg.ritmo || {})}; delete r[el.dataset.m]; try { await saveCfg({ritmo:r}); _flx = null; toast('O dia a dia voltou a ser dividido igual'); } catch (_) {} };
 // sino: quantas coisas esperam uma resposta
-const nResolver = () => soVer() ? 0 : lembretesHoje().length + S.lanc.filter(l => l.revisar).length + (extratoSemana() ? 1 : 0) + (primeiraFalta() ? 1 : 0);
-A.irResolver = () => { const vai = () => { const el = document.querySelector('#cobrirHoje,#lembHoje:not([hidden]),#capPergunta:not([hidden]),#extSemana:not([hidden]),#aviso1:not([hidden])'); if (el) el.scrollIntoView({behavior:'smooth', block:'center'}); else toast('Nada para resolver agora.'); }; if (S.view === 'inicio') return vai(); location.hash = '#inicio'; setTimeout(vai, 500); };
+const nResolver = () => soVer() ? 0 : lembretesHoje().length + foraDoSaldo().length + S.lanc.filter(l => l.revisar).length + (extratoSemana() ? 1 : 0) + (primeiraFalta() ? 1 : 0);
+A.irResolver = () => { const vai = () => { const el = document.querySelector('.foraSd,#cobrirHoje,#lembHoje:not([hidden]),#capPergunta:not([hidden]),#extSemana:not([hidden]),#aviso1:not([hidden])'); if (el) el.scrollIntoView({behavior:'smooth', block:'center'}); else toast('Nada para resolver agora.'); }; if (S.view === 'inicio') return vai(); location.hash = '#inicio'; setTimeout(vai, 500); };
 const hdBolso = (titulo, sub) => { const n = S.db ? nResolver() : 0; return `<div class="hd"><div><small>${sub}</small><h1>${titulo}</h1></div>${olhoBtn()}${soVer() ? '' : `<button class="rb" data-a="irResolver" aria-label="Para resolver: ${n}">${svgI(VI.sino, 22)}${n ? `<em>${n}</em>` : ''}</button>`}<button class="rb" data-a="menu" aria-label="Menu">${svgI('M4 7h16M4 12h16M4 17h10', 22)}</button></div>`; };
 // Os cartões do bolso: cada um com o seu valor e a sua conta
 function cartoesBolso(pg) {
@@ -2140,7 +2141,7 @@ function vHoje() {
   pendentesMes(m).filter(p => p.tipo === 'receita' && p.dia === d && walletRec(p.ref) === 'conta').forEach(p => fz.push({o:T + 'c', h:`<div class="ri">${dtBox(T)}<span class="vbar" style="background:#10B981"></span><span class="tx"><span class="t1">Deve cair hoje: ${esc(p.desc)}</span><span class="t2">quando cair, toque em Recebi</span></span><span class="v num pos">+ ${brl0(p.valor)}</span>${botaoPagar(p, m)}</div>`}));
   if (fz.length) h += `<section class="sec2"><div class="sec2-h"><h2>Fazer hoje<span class="cnt">${fz.length}</span></h2></div>${fz.sort((a, b) => a.o.localeCompare(b.o)).map(x => x.h).join('')}</section>`;
   // para revisar (veio de print, extrato ou IA sem certeza)
-  h += capPerguntaHTML();
+  h += foraSaldoHTML(foraDoSaldo()) + capPerguntaHTML();
   const rev = S.lanc.filter(l => l.revisar && !l.cap).sort((a, b) => (b.data || '').localeCompare(a.data || ''));
   if (rev.length) h += `<section class="sec2"><div class="sec2-h"><h2>Para revisar<span class="cnt">${rev.length}</span></h2><a class="lnk" href="#extrato">Ver</a></div>${rev.slice(0, 3).map(l => `<div class="ri">${catIco(l.cat, l.tipo)}<span class="tx"><span class="t1">${esc(l.desc)}</span><span class="t2">${esc(l.cat)} · ${esc(lugarDe(l))}</span></span><span class="v num">${brl0(l.valor)}</span><button class="okb" data-a="revOk" data-id="${l.id}" aria-label="Confirmar ${esc(l.desc)}">${svgI('M5 12l5 5 9-10', 16)}</button></div>`).join('')}</section>`;
   // próximos dias: só a próxima entrada e a próxima conta (o calendário inteiro fica em Mês); lembrete de plano só o de amanhã
@@ -3640,7 +3641,8 @@ const ddiff = (a, b) => Math.round((new Date(b + 'T12:00') - new Date(a + 'T12:0
 const CASH = ['pix', 'debito', 'dinheiro', 'boleto', 'transferencia'];
 // Um lançamento já está dentro do saldo conferido se aconteceu antes do dia do saldo (ou no mesmo dia, lançado antes de conferir).
 // Lançado antes de conferir mas com data depois (agendado): entra quando a data chegar.
-const jaNoSaldo = (l, sd) => { const em = String(l.criado || '') <= sd.em; if (!l.data || !sd.d) return em; return l.data < sd.d || (l.data === sd.d && em); };
+// Lançado depois de conferir, com data de antes: o app pergunta (foraDoSaldo). A resposta fica no lançamento: noSd = 'ja' (já estava no saldo), 'tira' (sai do saldo; sdEm = quando foi marcado) ou 'ext' (veio do extrato: não pergunta).
+const jaNoSaldo = (l, sd) => { const em = String(l.criado || '') <= sd.em; if (l.noSd === 'tira') return String(l.sdEm || l.criado || '') <= sd.em; if (l.noSd === 'ja') return true; if (!l.data || !sd.d) return em; return l.data < sd.d || (l.data === sd.d && em); };
 function saldoHoje() {   // soma das contas com saldo informado (sem conta extra: a conta de sempre)
   const p = saldoDe(PRINC, S.cfg.saldo); if (!temContas()) return p;
   let t = p; contasX().forEach(c => { const v = saldoDe(c.id, c.saldo); if (v != null) t = (t || 0) + v; });
@@ -3658,32 +3660,54 @@ const contaDe = l => contaOk(l && l.contaId);
 const nomeConta = id => contaOk(id) === PRINC ? (S.cfg.nomeConta || 'Conta principal') : S.cfg.contas[id].nome || 'Conta';
 const carteiraDinheiro = () => contasX().find(c => c.tipo === 'dinheiro');
 const transfs = () => Object.entries(S.cfg.transf || {}).filter(([, t]) => t && +t.v > 0).map(([id, t]) => ({id, ...t}));
-function saldoDe(id, sd) {   // o saldo conferido + o que entrou e saiu dessa conta depois
-  if (!sd || sd.v == null) return null;
-  let v = +sd.v; const T = hoje();
-  S.lanc.forEach(l => { if (contaDe(l) !== id || jaNoSaldo(l, sd) || (l.data && l.data > T)) return;   // data futura = agendado
-    if (l.tipo === 'receita') { if (!isVARec(l)) v += +l.valor || 0; }
-    else if (CASH.includes(l.meio)) v -= +l.valor || 0; });
-  Object.entries(S.cfg.faturasPagas || {}).forEach(([k, fp]) => { if (!fp || !(fp.em > sd.em)) return; const c = S.cartoes.find(x => k.startsWith(x.id + '_')); if (contaOk(c && c.contaPag) === id) v -= +fp.v || 0; });
-  if (id === PRINC) S.objs.forEach(o => (o.movs || []).forEach(mv => { if (mv.em && mv.em > sd.em && movConta(mv)) v -= +mv.v || 0; }));
-  transfs().forEach(t => { if (t.d > T || !(t.em > sd.em)) return; if (contaOk(t.de) === id && t.de) v -= +t.v; if (contaOk(t.para) === id && t.para) v += +t.v; });
-  return r2(v);
-}
+// O que entrou e saiu depois do saldo conferido, um por um. Conta única: o saldo da conta, das contas extras, do vale (id 'vale') e o "Como cheguei nesse saldo".
+function movsSaldo(id, sd) { const T = hoje(), out = [], dep = (d, em) => em > sd.em && !(d && sd.d && d < sd.d);
+  S.lanc.forEach(l => { if (jaNoSaldo(l, sd) || (l.data && l.data > T)) return; const v = efSaldo(l); if (v && v.id === id) out.push({k:v.v > 0 ? 'e' : 's', l, d:l.data, n:l.desc, v:v.v}); });   // data futura = agendado
+  if (id === 'vale') return out;
+  Object.entries(S.cfg.faturasPagas || {}).forEach(([k, fp]) => { if (!fp || !dep(fp.d, fp.em)) return; const c = S.cartoes.find(x => k.startsWith(x.id + '_')); if (contaOk(c && c.contaPag) === id) out.push({k:'f', d:fp.d || String(fp.em).slice(0, 10), n:`Fatura ${c ? c.nome : ''}`, v:-(+fp.v || 0)}); });
+  if (id === PRINC) S.objs.forEach(o => (o.movs || []).forEach(mv => { if (mv.em && dep(mv.d, mv.em) && movConta(mv)) out.push({k:'g', d:mv.d, n:o.nome, v:-(+mv.v || 0)}); }));
+  transfs().forEach(t => { if (t.d > T || (t.d && sd.d ? t.d < sd.d || (t.d === sd.d && !(t.em > sd.em)) : !(t.em > sd.em))) return; if (contaOk(t.de) === id && t.de) out.push({k:'t', d:t.d, n:`Para ${nomeConta(contaOk(t.para))}`, v:-t.v}); if (contaOk(t.para) === id && t.para) out.push({k:'t', d:t.d, n:`De ${nomeConta(contaOk(t.de))}`, v:+t.v}); });
+  return out; }
+// de qual saldo o lançamento sai (ou entra) e quanto: a conta, uma conta extra ou o vale; crédito não mexe em saldo
+function efSaldo(l) { const v = +l.valor || 0; if (v < 0.005) return null; if (l.tipo === 'receita') return isVARec(l) ? {id:'vale', v} : {id:contaDe(l), v}; return isVA(l) ? {id:'vale', v:-v} : CASH.includes(l.meio) ? {id:contaDe(l), v:-v} : null; }
+function saldoDe(id, sd) { return !sd || sd.v == null ? null : r2(+sd.v + sum(movsSaldo(id, sd), x => x.v)); }
+// Lançado depois de conferir o saldo, mas com data de antes: ninguém sabe se o banco já tinha tirado. O app pergunta, nunca decide calado.
+function antesDoSaldo(l) { const e = l && !l.noSd && !l.cap && efSaldo(l), sd = e && sdConta(e.id); return sd && sd.v != null && sd.d && l.data && l.data < sd.d && ddiff(l.data, sd.d) <= 31 && String(l.criado || '9') > sd.em ? {...e, sd} : null; }
+const foraDoSaldo = () => S.lanc.map(l => ({l, e:antesDoSaldo(l)})).filter(x => x.e).sort((a, b) => a.l.data < b.l.data ? -1 : 1);
+const nomeSaldo = id => id === 'vale' ? 'do vale' : temContas() ? `de ${nomeConta(id)}` : 'da conta';
+const sdBtns = (ids, v) => `<div class="row" style="gap:8px;flex-wrap:wrap;margin-top:6px"><button class="btn sm pri" type="button" data-a="sdResp" data-ids="${ids.join()}" data-r="tira">${v > 0 ? 'Somar' : 'Tirar'} ${brl(Math.abs(v))}</button><button class="btn sm" type="button" data-a="sdResp" data-ids="${ids.join()}" data-r="ja">Já estava no saldo</button></div>`;
+function foraSaldoHTML(L) { if (!L.length || soVer()) return ''; const ids = L.map(x => x.l.id), t = sum(L, x => x.e.v), um = L.length === 1;
+  return `<section class="sec2 foraSd"><b>${um ? 'Esse valor já estava no saldo?' : `${L.length} lançamentos já estavam no saldo?`}</b><p class="small" style="margin:4px 0 0">São de antes do dia em que você conferiu o saldo. Por isso ainda <b>não mexeram nele</b>.</p>
+    ${L.slice(0, 8).map(x => `<div style="margin-top:8px"><div class="row small" style="gap:8px"><span style="flex:1">${esc(x.l.desc)} <span class="muted">${dCurto(x.l.data)} · saldo ${nomeSaldo(x.e.id)} conferido em ${dCurto(x.e.sd.d)}</span></span><b class="num">${x.e.v < 0 ? '− ' : '+ '}${brl(Math.abs(x.e.v))}</b></div>${sdBtns([x.l.id], x.e.v)}</div>`).join('')}
+    ${L.length > 8 ? `<p class="small muted">e mais ${L.length - 8}</p>` : ''}${um ? '' : `<div style="margin-top:10px;border-top:1px solid var(--line);padding-top:8px"><b class="small">Todos de uma vez</b>${sdBtns(ids, t)}</div>`}</section>`; }
+A.sdResp = async el => { const ids = el.dataset.ids.split(','), r = el.dataset.r; el.disabled = true; const G = [];
+  try { for (const id of ids) { let l; for (let k = 0; k < 15 && !(l = S.lanc.find(x => x.id === id)); k++) await new Promise(z => setTimeout(z, 200)); if (l) { G.push(l); await put(COLS.lanc, id, {...strip(l), noSd:r, sdEm:new Date().toISOString()}); } } } catch (_) { el.disabled = false; return; }
+  for (let k = 0; k < 15 && ids.some(id => { const l = S.lanc.find(x => x.id === id); return l && !l.noSd; }); k++) await new Promise(z => setTimeout(z, 100));
+  const v = G.length && efSaldo(G[0]), txt = r === 'ja' ? 'Certo, já estava no saldo. Nada mudou.' : `Saldo ajustado: ${v && v.id === 'vale' ? `no vale ${brl(saldoVAHoje())}` : `na conta ${brl(saldoHoje())}`}`;
+  const re = new RegExp(`<div class="fv" data-sd="${ids[0]}">[\\s\\S]*?<!--/sd-->`), ok = `<div>✓ ${txt}</div>`; S.chat.forEach(c => { if (c.h) c.h = c.h.replace(re, ok); }); if (S.lkRes) S.lkRes = S.lkRes.replace(re, ok); if (S.qmsg) S.qmsg = S.qmsg.replace(re, ok);
+  toast(txt, 6000); render(); const box = el.closest('.fv'); if (box) { box.outerHTML = ok; return; } const sh = $('#sheet'); if (sh && !sh.hidden && el.closest('#sheet')) { const F = foraDoSaldo(), q = $('#sdPerg', sh); if (q && F.length) q.innerHTML = foraSaldoHTML(F); else if (q) closeSheet(); else if ($('form[data-f=saldo]', sh)) A.saldoEdit(); } };
+// logo depois de lançar pelo formulário, "Paguei" ou foto: a pergunta abre na hora (no chat ela vem na resposta)
+async function pergFora(ids) { for (let k = 0; k < 15 && ids.some(id => !S.lanc.some(l => l.id === id)); k++) await new Promise(z => setTimeout(z, 100)); const L = foraDoSaldo().filter(x => ids.includes(x.l.id)); if (L.length) openSheet('Mexe no saldo?', `<div id="sdPerg">${foraSaldoHTML(L)}</div>`); }
+// Como o app chegou no saldo de agora: conferido + entrou − saiu = agora, em linhas que abrem
+function comoSaldo(id) { const sd = sdConta(id); if (!sd || sd.v == null) return ''; const M = movsSaldo(id, sd).sort((a, b) => a.d < b.d ? -1 : 1), g = (k, t) => { const L = M.filter(x => k.includes(x.k)); return L.length ? [{t, v:sum(L, x => x.v), its:L.map(x => ({d:dCurto(x.d), n:x.n, v:x.v}))}] : []; };
+  return contaHTML([{t:`Conferido${sd.d ? ` em ${dCurto(sd.d)}` : ''}`, v:+sd.v}, ...g(['e'], 'Entrou depois'), ...g(['s'], 'Saiu depois'), ...g(['f'], 'Faturas pagas'), ...g(['g'], 'Caixinhas'), ...g(['t'], 'Entre contas'), {t:id === 'vale' ? 'No vale agora' : 'Na conta agora', v:r2(+sd.v + sum(M, x => x.v))}]); }
 // Lançamento que já estava dentro do saldo conferido (aconteceu antes de você conferir com o banco): apagar ou mudar não mexe no saldo
 // sozinho, porque o saldo do banco é a verdade. O app pergunta: se o gasto não aconteceu, o valor volta para o saldo (ajusta o conferido).
-const sdConta = id => id === PRINC ? S.cfg.saldo : ((S.cfg.contas || {})[id] || {}).saldo;
-function noSaldoEf(l) { if (!l) return null; const id = contaDe(l), sd = sdConta(id); if (!sd || sd.v == null || !jaNoSaldo(l, sd) || (l.data && l.data > hoje())) return null;
-  const v = l.tipo === 'receita' ? (isVARec(l) ? 0 : -(+l.valor || 0)) : CASH.includes(l.meio) ? +l.valor || 0 : 0; return Math.abs(v) > 0.004 ? {id, v:r2(v), d:sd.d} : null; }
+const sdConta = id => id === 'vale' ? S.cfg.saldoVA : id === PRINC ? S.cfg.saldo : ((S.cfg.contas || {})[id] || {}).saldo;
+function noSaldoEf(l) { const e = l && efSaldo(l), sd = e && sdConta(e.id); if (!sd || sd.v == null || !jaNoSaldo(l, sd) || antesDoSaldo(l) || (l.data && l.data > hoje())) return null; return {id:e.id, v:r2(-e.v), d:sd.d}; }
+// Mudar a data (ou outra coisa) de um lançamento que já aconteceu não troca o lado dele: o que já descontou do saldo segue descontado, o que já estava dentro segue dentro.
+function mantemSaldo(old, n) { const T = hoje(), a = efSaldo(old), b = efSaldo(n), sd = b && sdConta(b.id); if (!a || !b || !sd || a.id !== b.id || (old.data || T) > T || (n.data || T) > T) { if (n.data > T) { delete n.noSd; delete n.sdEm; } return n; }
+  if (antesDoSaldo(old)) return n; const era = jaNoSaldo(old, sd); if (jaNoSaldo(n, sd) !== era) { n.noSd = era ? 'ja' : 'tira'; n.sdEm = new Date().toISOString(); } return n; }
 // o que muda no saldo conferido ao trocar "antes" por "depois" (depois = null: apagado); por conta
 function saldoDelta(antes, depois) { const out = {}; antes.forEach(l => { const e = noSaldoEf(l); if (e) out[e.id] = r2((out[e.id] || 0) + e.v); }); depois.forEach(l => { const e = noSaldoEf(l); if (e) out[e.id] = r2((out[e.id] || 0) - e.v); });
   return Object.entries(out).filter(([, v]) => Math.abs(v) > 0.004).map(([id, v]) => ({id, v})); }
 async function ajustarSaldo(id, v) { const sd = sdConta(id); if (!sd || sd.v == null) return;
-  if (id === PRINC) await saveCfg({saldo:{...sd, v:r2(+sd.v + v)}}); else { const c = S.cfg.contas[id]; await saveCfg({contas:{...S.cfg.contas, [id]:{...c, saldo:{...c.saldo, v:r2(+c.saldo.v + v)}}}}); } _flx = null; }
-const saldoPergBtns = ds => ds.map(x => `<button class="btn sm pri" type="button" data-a="saldoAj" data-c="${x.id}" data-v="${x.v}">${x.v > 0 ? `Devolver ${brl(x.v)} ao saldo` : `Tirar ${brl(-x.v)} do saldo`}${temContas() ? ` (${esc(nomeConta(x.id))})` : ''}</button>`).join('');
-const saldoPergTxt = ds => `Isso já estava dentro do saldo que você conferiu com o banco${sdConta(ds[0].id) && sdConta(ds[0].id).d ? ` em ${dCurto(sdConta(ds[0].id).d)}` : ''}. ${ds[0].v > 0 ? 'Se o gasto <b>não aconteceu</b>, o dinheiro volta para a conta.' : 'Se o dinheiro <b>não entrou</b>, ele sai do saldo.'} Se estava lançado duas vezes, o saldo do banco já está certo.`;
+  if (id === 'vale') await saveCfg({saldoVA:{...sd, v:r2(+sd.v + v)}}); else if (id === PRINC) await saveCfg({saldo:{...sd, v:r2(+sd.v + v)}}); else { const c = S.cfg.contas[id]; await saveCfg({contas:{...S.cfg.contas, [id]:{...c, saldo:{...c.saldo, v:r2(+c.saldo.v + v)}}}}); } _flx = null; }
+const saldoPergBtns = ds => ds.map(x => `<button class="btn sm pri" type="button" data-a="saldoAj" data-c="${x.id}" data-v="${x.v}">${x.v > 0 ? `Devolver ${brl(x.v)} ao saldo` : `Tirar ${brl(-x.v)} do saldo`}${x.id === 'vale' ? ' do vale' : temContas() ? ` (${esc(nomeConta(x.id))})` : ''}</button>`).join('');
+const saldoPergTxt = ds => `Isso já estava dentro do saldo ${ds[0].id === 'vale' ? 'do vale que você conferiu' : 'que você conferiu com o banco'}${sdConta(ds[0].id) && sdConta(ds[0].id).d ? ` em ${dCurto(sdConta(ds[0].id).d)}` : ''}. ${ds[0].v > 0 ? 'Se o gasto <b>não aconteceu</b>, o dinheiro volta para o saldo.' : 'Se o dinheiro <b>não entrou</b>, ele sai do saldo.'} Se estava lançado duas vezes, o saldo do banco já está certo.`;
 function saldoPerg(ds) { if (!ds.length) return; openSheet('O saldo da conta muda?', `<p class="small" style="margin-top:0">${saldoPergTxt(ds)}</p><div class="form-actions" style="flex-wrap:wrap">${saldoPergBtns(ds)}<button class="btn" data-a="closeSheet">Não, o saldo do banco já está certo</button></div>`); }
 A.saldoAj = async el => { const id = el.dataset.c, v = +el.dataset.v; el.disabled = true; try { await ajustarSaldo(id, v); } catch (_) { el.disabled = false; return; }
-  toast(`${v > 0 ? `${brl(v)} voltou para o saldo` : `${brl(-v)} saiu do saldo`}. Na conta hoje: ${brl(saldoHoje())}`, 6000); el.closest('.row, .form-actions') && el.closest('.row, .form-actions').querySelectorAll('[data-a=saldoAj]').forEach(b => b.remove()); if ($('#sheet') && !$('#sheet').hidden && /O saldo da conta muda/.test($('#sheet').textContent)) closeSheet(); render(); };
+  toast(`${v > 0 ? `${brl(v)} voltou para o saldo` : `${brl(-v)} saiu do saldo`}. ${id === 'vale' ? `No vale hoje: ${brl(saldoVAHoje())}` : `Na conta hoje: ${brl(saldoHoje())}`}`, 6000); el.closest('.row, .form-actions') && el.remove(); if ($('#sheet') && !$('#sheet').hidden && /O saldo da conta muda/.test($('#sheet').textContent) && !$('#sheet [data-a=saldoAj]')) closeSheet(); render(); };
 const saldoContaId = id => id === PRINC ? saldoDe(PRINC, S.cfg.saldo) : saldoDe(id, (S.cfg.contas[id] || {}).saldo);
 // quanto passar de uma conta para outra: cada conta paga as suas contas fixas e faturas até o dinheiro dela entrar
 function planTransf() {
@@ -3734,7 +3758,7 @@ A.contaVer = el => { const id = el.dataset.id, ehP = id === PRINC, c = ehP ? {no
   openSheet(c.nome, `<p class="small muted">${TIPO_CONTA[c.tipo] || TIPO_CONTA.banco} · saldo ${v == null ? 'não informado' : `<b>${brl0(v)}</b>`}</p>${soVer() ? '' : `<form class="form" data-f="conta" autocomplete="off"><input type="hidden" name="id" value="${id}"><div class="f2"><label class="fld"><span>Nome</span><input name="nome" value="${esc(c.nome)}" required></label><label class="fld"><span>Tipo</span><select name="tipo">${Object.entries(TIPO_CONTA).map(([k, n]) => opt(k, n, (c.tipo || 'banco') === k)).join('')}</select></label></div><label class="fld"><span>Saldo agora (confira no banco)</span><input name="v" inputmode="decimal" value="${fv(v)}" placeholder="deixe vazio para não mudar"></label><div class="form-actions"><button class="btn pri" type="submit">Salvar</button>${ehP ? '' : `<button class="btn dang" type="button" data-a="contaArq" data-id="${id}">Tirar esta conta</button>`}</div></form>`}
     <h3 class="small" style="margin:14px 0 4px">Últimos lançamentos desta conta</h3>${L.length ? L.map(lancRow).join('') : '<p class="small muted">Nenhum ainda. Ao lançar, escolha a conta (ou escreva o nome dela: "padaria 12 no inter").</p>'}`); };
 A.contaNova = () => openSheet('Nova conta', `<form class="form" data-f="conta" autocomplete="off"><label class="fld"><span>Nome</span><input name="nome" placeholder="Inter, Mercado Pago, Carteira…" required autofocus></label><label class="fld"><span>Tipo</span><select name="tipo">${Object.entries(TIPO_CONTA).map(([k, n]) => opt(k, n, k === 'banco')).join('')}</select></label><label class="fld"><span>Quanto tem nela agora</span><input name="v" inputmode="decimal" placeholder="0,00"></label><p class="hint">Dinheiro em mãos: o que você lançar "em dinheiro" sai daqui.</p><div class="form-actions"><button class="btn pri" type="submit">Salvar</button></div></form>`);
-F.conta = async f => { const d = Object.fromEntries(new FormData(f)), v = String(d.v || '').trim() === '' ? NaN : parseValor(d.v), sd = !isNaN(v) ? {v:r2(v), d:hoje(), em:new Date().toISOString()} : null;
+F.conta = async f => { const d = Object.fromEntries(new FormData(f)), v = String(d.v || '').trim() === '' ? NaN : parseValor(d.v), v0 = d.id ? saldoContaId(d.id) : null, sd = !isNaN(v) && (v0 == null || Math.abs(v0 - v) > 0.004) ? {v:r2(v), d:hoje(), em:new Date().toISOString()} : null;
   try { if (d.id === PRINC) await saveCfg({nomeConta:d.nome.trim(), tipoConta:d.tipo, ...(sd ? {saldo:sd} : {})});
     else { const id = d.id || uid(), old = (S.cfg.contas || {})[id] || {}; await saveCfg({contas:{...(S.cfg.contas || {}), [id]:{...old, nome:d.nome.trim(), tipo:d.tipo, ...(sd ? {saldo:sd} : {})}}}); }
     toast('Conta salva'); closeSheet(); render(); } catch (_) {} };
@@ -3757,13 +3781,7 @@ function contaNoTexto(r, txt) {   // "padaria 12 no inter" → conta Inter; "em 
   else if (r.meio === 'dinheiro' && carteiraDinheiro()) r.contaId = carteiraDinheiro().id;
 }
 
-function saldoVAHoje() {
-  const sd = S.cfg.saldoVA; if (!sd || sd.v == null) return null;
-  let v = +sd.v;
-  const T = hoje();
-  S.lanc.forEach(l => { if (jaNoSaldo(l, sd) || (l.data && l.data > T)) return; if (l.tipo === 'receita') { if (isVARec(l)) v += +l.valor || 0; } else if (isVA(l)) v -= +l.valor || 0; });
-  return r2(v);
-}
+const saldoVAHoje = () => saldoDe('vale', S.cfg.saldoVA);
 function eventosFuturos(meses = 3) {
   const T = hoje(), m0 = T.slice(0, 7), ev = [];
   // Regra do saldo: o saldo conferido no dia sdD já inclui tudo o que venceu antes dele (mesmo sem marcar "Paguei").
@@ -3831,12 +3849,18 @@ function projecaoCard() {
     <details style="margin-top:12px"><summary class="small" style="cursor:pointer;color:var(--accent);font-weight:600">Ver o que entra e sai até ${dCurto(p.P2 || p.P1)}</summary><div style="margin-top:6px"><div class="row small muted" style="gap:8px;padding:5px 0"><span style="width:52px">Hoje</span><span style="flex:1">Saldo informado${sd && sd.d !== T ? ` em ${dCurto(sd.d)} + lançamentos` : ''}</span><span class="num" style="width:92px;text-align:right">${brl(p.saldo)}</span></div>${tl || '<p class="small muted">Nada previsto.</p>'}<p class="hint" style="margin-top:6px">Não inclui gastos do dia a dia nem o vale. Compras no crédito entram na data da fatura.</p></div></details>
     <div class="row" style="margin-top:12px"><button class="btn sm" data-a="saldoEdit">Atualizar saldo da conta</button><span class="hint">informado em ${dCurto(sd.d)}</span></div></section>`;
 }
-F.saldo = async f => { const v = parseValor(f.v.value); if (isNaN(v)) return toast('Informe o saldo. Pode ser negativo.'); const va = f.va ? parseValor(f.va.value) : NaN; try { await saveCfg({saldo:{v:r2(v), d:hoje(), em:new Date().toISOString()}, ...(!isNaN(va) ? {saldoVA:{v:r2(va), d:hoje(), em:new Date().toISOString()}} : {})}); toast('Saldo atualizado'); closeSheet(); } catch (_) {} };
-A.saldoEdit = () => openSheet('Saldo da conta hoje', `<form class="form" data-f="saldo"><label class="fld big"><span>Quanto tem na conta agora (sem o vale)?</span><input id="sd-v" name="v" inputmode="decimal" value="${fv(saldoHoje())}" autofocus></label><label class="fld"><span>Quanto tem no vale (alimentação/refeição) agora?</span><input id="sd-va" name="va" inputmode="decimal" value="${fv(saldoVAHoje())}" placeholder="Olhe no app do cartão do vale"></label><p class="hint">Olhe no app do banco. A partir daqui, o que você lançar em Pix, débito, dinheiro ou boleto, e as faturas que marcar como pagas, ajustam o saldo sozinhos.</p><div class="form-actions"><button class="btn pri" type="submit">Salvar</button></div></form>`);
+// Conferir: só o que a pessoa mudou vira "conferido hoje". O outro segue contando pelos lançamentos (senão um gasto de ontem lançado hoje se perdia). Sem mudar nada = os dois conferem.
+F.saldo = async f => { const v = parseValor(f.v.value); if (isNaN(v)) return toast('Informe o saldo. Pode ser negativo.'); const va = f.va ? parseValor(f.va.value) : NaN, a = f.v.dataset.o === '' ? null : +f.v.dataset.o, b = !f.va || f.va.dataset.o === '' ? null : +f.va.dataset.o;
+  const mC = a == null || Math.abs(a - v) > 0.004, mV = !isNaN(va) && (b == null || Math.abs(b - va) > 0.004), nada = !mC && !mV, sd = x => ({v:r2(x), d:hoje(), em:new Date().toISOString()}), df = (n, x, y) => x == null ? n : `${n}: ${brl(x)} → ${brl(y)}`;
+  try { await saveCfg({...(mC || nada ? {saldo:sd(v)} : {}), ...((mV || nada) && !isNaN(va) ? {saldoVA:sd(va)} : {})}); toast(nada ? 'Conferido: estava tudo certo' : [mC ? df('Conta', a, v) : '', mV ? df('Vale', b, va) : ''].filter(Boolean).join(' · '), 6000); closeSheet(); } catch (_) {} };
+A.saldoEdit = () => { const a = saldoContaId(PRINC), b = saldoVAHoje(), L = foraDoSaldo(), P = lembretesHoje().filter(x => (x.k === 'saida' || x.k === 'entrada') && !(x.f.cartaoId && cartao(x.f.cartaoId)));
+  openSheet(temContas() ? `Saldo de ${nomeConta(PRINC)} hoje` : 'Saldo da conta hoje', `<form class="form" data-f="saldo"><label class="fld big"><span>Quanto tem na conta agora (sem o vale)?</span><input id="sd-v" name="v" inputmode="decimal" value="${fv(a)}" data-o="${a ?? ''}" autofocus></label><label class="fld"><span>Quanto tem no vale (alimentação/refeição) agora?</span><input id="sd-va" name="va" inputmode="decimal" value="${fv(b)}" data-o="${b ?? ''}" placeholder="Olhe no app do cartão do vale"></label><p class="hint">Mude só o que estiver diferente no banco ou no cartão do vale.</p><div class="form-actions"><button class="btn pri" type="submit">Salvar</button></div></form>
+    ${foraSaldoHTML(L)}${P.length ? `<section class="sec2"><b>Pode explicar a diferença</b><p class="small" style="margin:4px 0 0">O dia já chegou e ninguém confirmou. Ainda não ${P.length > 1 ? 'mexeram' : 'mexeu'} no saldo:</p>${P.slice(0, 8).map(x => `<div class="row small" style="gap:8px;padding:5px 0"><span style="flex:1">${esc(x.f.desc)} <span class="muted">${dCurto(x.d)}${isVARec(x.f) || isVA(x.f) ? ' · vale' : ''}</span></span><b class="num">${x.k === 'saida' ? '− ' : '+ '}${brl(x.v)}</b></div>`).join('')}</section>` : ''}
+    <section id="comoSaldo" style="margin-top:16px"><h3 style="margin:0 0 4px">Como cheguei nesse saldo</h3>${comoSaldo(PRINC)}${b == null ? '' : `<div style="margin-top:14px">${comoSaldo('vale')}</div>`}</section>`); };
 A.pagarFatura = el => { const c = cartao(el.dataset.id), m = el.dataset.m || S.mes; if (!c) return; const v = valorFatura(c, m);
-  openSheet('Pagar fatura ' + c.nome, `<form class="form" data-f="pagarFatura"><input type="hidden" name="id" value="${c.id}"><input type="hidden" name="m" value="${m}"><p class="muted">Fatura de ${ymLong(m)}, vence ${dCurto(vencFatura(c, m))}.</p><label class="fld big"><span>Valor pago</span><input id="pf-v" name="v" inputmode="decimal" value="${fv(v)}" autofocus></label><p class="hint">As compras já estão lançadas uma a uma. Marcar a fatura como paga só desconta o valor do saldo da conta e tira o alerta.</p><div class="form-actions"><button class="btn pri" type="submit">Confirmar pagamento</button></div></form>`); };
+  openSheet('Pagar fatura ' + c.nome, `<form class="form" data-f="pagarFatura"><input type="hidden" name="id" value="${c.id}"><input type="hidden" name="m" value="${m}"><p class="muted">Fatura de ${ymLong(m)}, vence ${dCurto(vencFatura(c, m))}.</p><label class="fld big"><span>Valor pago</span><input id="pf-v" name="v" inputmode="decimal" value="${fv(v)}" autofocus></label><label class="fld"><span>Dia que pagou</span><input type="date" name="d" max="${hoje()}" value="${[vencFatura(c, m), hoje()].sort()[0]}"></label><p class="hint">Se pagou antes do dia em que conferiu o saldo, o valor já estava fora dele e não sai de novo. As compras já estão lançadas uma a uma. Marcar a fatura como paga só desconta o valor do saldo da conta e tira o alerta.</p><div class="form-actions"><button class="btn pri" type="submit">Confirmar pagamento</button></div></form>`); };
 F.pagarFatura = async f => { const c = cartao(f.id.value), m = f.m.value, v = parseValor(f.v.value); if (!(v >= 0)) return toast('Informe o valor.');
-  try { await saveCfg({faturasPagas:{...(S.cfg.faturasPagas || {}), [fatKey(c, m)]:{v:r2(v), em:new Date().toISOString()}}}); toast('Fatura marcada como paga'); closeSheet(); } catch (_) {} };
+  try { await saveCfg({faturasPagas:{...(S.cfg.faturasPagas || {}), [fatKey(c, m)]:{v:r2(v), ...(f.d && f.d.value ? {d:f.d.value} : {}), em:new Date().toISOString()}}}); const sdF = sdConta(contaOk(c.contaPag)); toast(f.d && f.d.value && sdF && f.d.value < sdF.d ? `Fatura paga. Já estava fora do saldo conferido em ${dCurto(sdF.d)}` : `Fatura paga. Na conta hoje: ${brl(saldoHoje())}`, 6000); closeSheet(); } catch (_) {} };
 A.desfazerFatura = async el => { const fp = {...(S.cfg.faturasPagas || {})}; delete fp[el.dataset.k]; try { await saveCfg({faturasPagas:fp}); toast('Desfeito'); } catch (_) {} };
 function ritmoCard(m) {
   const ant = addM(m, -1);
@@ -4780,7 +4804,7 @@ A.impGravar = async el => {
   try {
     if (lumpOn) { const cc = cartao(I.orig.slice(3)); for (const l of S.lanc.filter(l => l.cartaoId === cc.id && l.mes === I.fat && l.cat === 'Cartão (sem detalhe)')) await del(COLS.lanc, l.id); }
     for (const x of s) {
-      const o = {tipo:x.tipo, valor:x.valor, desc:x.desc, cat:x.cat, data:x.data, meio:x.meio, cartaoId:x.cartaoId, nparc:1, mes:x.mes, obs:'Importado do extrato' + (x.parc ? ` · parcela ${x.parc}` : ''), revisar:!!I.ia && !x.fixo};
+      const o = {tipo:x.tipo, valor:x.valor, desc:x.desc, cat:x.cat, data:x.data, meio:x.meio, cartaoId:x.cartaoId, nparc:1, mes:x.mes, obs:'Importado do extrato' + (x.parc ? ` · parcela ${x.parc}` : ''), revisar:!!I.ia && !x.fixo, noSd:'ext'};
       if (x.fixo) { o.fixoId = x.fixo.id; o.refMes = x.data.slice(0, 7); }
       await criarLanc(o); n++; if (n % 10 === 0) el.textContent = `Gravando ${n}/${s.length}…`;
     }
@@ -4880,17 +4904,17 @@ F.lanc = async (f) => {
       ['cartaoId', 'objId', 'objItem', 'obs', 'contaId'].forEach(k => { if (!n[k]) delete n[k]; });
       if (o.tipo === 'receita') { delete n.nparc; }
       if (old.grupo) n.nparc = old.nparc;
-      await put(COLS.lanc, d.id, n); _learn = null; toast('Lançamento atualizado'); f._saldoDs = saldoDelta([old], [n]);
+      mantemSaldo(old, n); await put(COLS.lanc, d.id, n); _learn = null; toast('Lançamento atualizado'); f._saldoDs = saldoDelta([old], [n]);
     } else {
       if (d.fixo) {
         const fid = await put(COLS.fixos, null, {tipo:o.tipo, desc:o.desc, valor:r2(valor), cat:o.cat, dia:+o.data.slice(8), meio:o.meio, ...(o.cartaoId ? {cartaoId:o.cartaoId} : {}), inicio:o.data.slice(0, 7), ativo:true});
         o.fixoId = fid; o.nparc = 1; o.refMes = o.data.slice(0, 7); if (!o.cartaoId) o.mes = o.data.slice(0, 7);
       }
-      const g0 = podeGastar(), ids = await criarLanc(o), ef = efeitoTxt(o);
+      const g0 = podeGastar(), ids = await criarLanc(o), ef = efeitoTxt(o); f._ids = ids;
       toast(`${o.nparc > 1 ? `Lançado em ${o.nparc} parcelas` : 'Lançado'}${g0 ? ` · ${ef ? ef : `pode gastar ${brl0(g0.total)} → ${brl0(Math.max(0, g0.total - valor))}`}` : ''}`, 6000);
       if (o.cat === 'Outros' || o.cat === 'Outras receitas') aiCategorizar(ids[0], o.desc, o.tipo);
     }
-    closeSheet(); if (f._saldoDs && f._saldoDs.length) saldoPerg(f._saldoDs);
+    closeSheet(); if (f._saldoDs && f._saldoDs.length) saldoPerg(f._saldoDs); else pergFora(f._ids || (d.id ? [d.id] : []));
   } catch (_) { btn.disabled = false; }
 };
 
@@ -5319,7 +5343,7 @@ A.corrOk = async el => {
     for (const a of p.acoes) {
       if (a.tipo === 'apagar') { const [t, id] = [a.ref.slice(0, 1), a.ref.slice(2)]; const ls = t === 'g' ? S.lanc.filter(l => l.grupo === id) : S.lanc.filter(l => l.id === id); for (const l of ls) await del(COLS.lanc, l.id); feitos.push(`Apaguei ${ls.length > 1 ? ls.length + ' parcelas de ' : ''}${esc(ls[0]?.desc || '')}.`); }
       else if (a.tipo === 'editarFixo') { const f = S.fixos.find(x => x.id === a.ref.slice(2)); if (!f) continue; feitos.push(await aplicarFixo(f, a.campos || {}, ['so_mes', 'todos'].includes(a.quando) ? a.quando : 'a_partir', a.mes)); }
-      else if (a.tipo === 'editar') { const l = S.lanc.find(x => x.id === a.ref.slice(2)); if (!l) continue; const c = a.campos || {}, novo = {...strip(l)}; if (c.valor > 0) novo.valor = r2(+c.valor); if (c.desc) novo.desc = String(c.desc).slice(0, 80); if (c.cat && catsDesp().concat(catsRec()).some(x => x.n === c.cat)) novo.cat = c.cat; if (/^\d{4}-\d{2}-\d{2}$/.test(c.data || '')) { novo.data = c.data; if (!l.cartaoId) novo.mes = c.data.slice(0, 7); } await put(COLS.lanc, l.id, novo); feitos.push(`Mudei o lançamento <b>${esc(l.desc)}</b>${l.data ? ` de ${dLabel(l.data)}` : ''} (só esse gasto)${novo.valor !== l.valor ? `: ${brl(l.valor)} → <b>${brl(novo.valor)}</b>` : ''}.`); }
+      else if (a.tipo === 'editar') { const l = S.lanc.find(x => x.id === a.ref.slice(2)); if (!l) continue; const c = a.campos || {}, novo = {...strip(l)}; if (c.valor > 0) novo.valor = r2(+c.valor); if (c.desc) novo.desc = String(c.desc).slice(0, 80); if (c.cat && catsDesp().concat(catsRec()).some(x => x.n === c.cat)) novo.cat = c.cat; if (/^\d{4}-\d{2}-\d{2}$/.test(c.data || '')) { novo.data = c.data; if (!l.cartaoId) novo.mes = c.data.slice(0, 7); } mantemSaldo(l, novo); await put(COLS.lanc, l.id, novo); feitos.push(`Mudei o lançamento <b>${esc(l.desc)}</b>${l.data ? ` de ${dLabel(l.data)}` : ''} (só esse gasto)${novo.valor !== l.valor ? `: ${brl(l.valor)} → <b>${brl(novo.valor)}</b>` : ''}.`); }
       else if (a.tipo === 'lancar') { const r = await lancarTexto(a.texto); if (r && r.pergunta) { feitos.push(perguntaHTML(r)); } else if (r && r.itens) { msg.ids = (msg.ids || []).concat(r.ids); feitos.push(resHTML(r)); } }
     }
     msg.h = feitos.join('<div style="height:8px"></div>') || 'Nada a fazer.';
@@ -5408,6 +5432,7 @@ function avisosItens(itens, ids = []) {
   const av = [], novo = !ids.length || !S.lanc.some(l => ids.includes(l.id));
   itens.forEach(it => {
     if (it._prevAtual) av.push(`🔄 Previsão de <b>${esc(it._baixa)}</b> dos próximos meses atualizada de ${brl(it._prevAtual[0])} para ${brl(it._prevAtual[1])}. O mês a mês já foi recalculado.`);
+    const sdI = (it._ids || [])[0], sdE = sdI && antesDoSaldo({...it, criado:'9'}); if (sdE) av.push(`<div class="fv" data-sd="${sdI}"><b>${esc(it.desc)}</b> é de ${dCurto(it.data)}, antes de você conferir o saldo ${nomeSaldo(sdE.id)} (${dCurto(sdE.sd.d)}). Ainda não mexeu nele. Já estava?${sdBtns(it._ids, sdE.v)}</div><!--/sd-->`);
     if (it.tipo !== 'despesa') return;
     if (vaCats().includes(it.cat) && !isVA(it)) { const sv = saldoVAHoje(), id = (it._ids || [])[0];
       if (sv != null && sv >= 20 && id) av.push(naoAceitaVale(it.desc) ? `<span class="muted">ℹ️ ${esc(it.desc)} não aceita vale (já anotado).</span>` : foraValeHTML(id, sv, it)); }
@@ -5589,7 +5614,7 @@ A.arqLancar = async () => { const its = (S.arqPend || []).filter(x => x.sel), m 
   try { for (const it of its) { const o = {...it}; delete o.dup; delete o.sel; ids.push(...await criarLanc(o)); } } catch (_) { return; }
   const g1 = podeGastar();
   if (m) { m.feito = true; m.ids = ids; m.h = `✓ Lançado: ${its.map(it => `${brl(it.valor)} ${esc(it.desc)}`).join(', ')}.${g0 && g1 ? `<div class="small muted" style="margin-top:4px">Pode gastar: ${brl0(g0.total)} → ${brl0(g1.total)}</div>` : ''}`; }
-  chatRender(); };
+  chatRender(); pergFora(ids); };
 async function enviarChat(txt) {
   txt = txt.trim(); if (!txt || S.chatBusy) return;
   S.chat.push({de:'eu', t:txt}); const msg = {de:'app', h:'<span class="muted">Anotando…</span>'}; S.chat.push(msg); S.chatBusy = true; chatRender();
@@ -5859,11 +5884,11 @@ A.formCompleto = () => { const v = $('#s-rapido')?.value || ''; const p = v.trim
 A.rapidoDetalhes = () => { const v = $('#q-rapido')?.value || ''; const p = parseRapido(v); formLanc({...p, valor:isNaN(p.valor) ? '' : p.valor, cat:p.cat}); };
 A.editLanc = el => { const l = S.lanc.find(x => x.id === el.dataset.id); if (l) formLanc(l); };
 A.delLanc = async el => { const l = S.lanc.find(x => x.id === el.dataset.id), ds = saldoDelta([l], []);
-  if (el.dataset.ok !== '1') { el.dataset.ok = '1'; if (ds.length) { el.outerHTML = `<div class="sec2" style="flex-basis:100%;margin:8px 0 0"><p class="small" style="margin:0 0 8px">${saldoPergTxt(ds)}</p><div class="row" style="gap:8px;flex-wrap:wrap"><button class="btn sm dang" type="button" data-a="delLancS" data-id="${el.dataset.id}" data-s="1">Excluir e devolver ${brl(ds[0].v > 0 ? ds[0].v : -ds[0].v)} ${ds[0].v > 0 ? 'ao' : 'do'} saldo</button><button class="btn sm" type="button" data-a="delLancS" data-id="${el.dataset.id}" data-s="0">Excluir sem mexer no saldo</button></div></div>`; return; } el.textContent = 'Toque de novo para excluir'; return; }
+  if (el.dataset.ok !== '1') { el.dataset.ok = '1'; if (ds.length) { el.outerHTML = `<div class="sec2" style="flex-basis:100%;margin:8px 0 0"><p class="small" style="margin:0 0 8px">${saldoPergTxt(ds)}</p><div class="row" style="gap:8px;flex-wrap:wrap"><button class="btn sm dang" type="button" data-a="delLancS" data-id="${el.dataset.id}" data-s="1">Excluir e devolver ${brl(ds[0].v > 0 ? ds[0].v : -ds[0].v)} ${ds[0].v > 0 ? 'ao' : 'do'} saldo${ds[0].id === 'vale' ? ' do vale' : ''}</button><button class="btn sm" type="button" data-a="delLancS" data-id="${el.dataset.id}" data-s="0">Excluir sem mexer no saldo</button></div></div>`; return; } el.textContent = 'Toque de novo para excluir'; return; }
   try { await del(COLS.lanc, el.dataset.id); toast('Lançamento excluído'); closeSheet(); } catch (_) {} };
 A.delLancS = async el => { const l = S.lanc.find(x => x.id === el.dataset.id), ds = el.dataset.s === '1' ? saldoDelta([l], []) : []; el.disabled = true;
   try { await del(COLS.lanc, el.dataset.id); for (const x of ds) await ajustarSaldo(x.id, x.v); } catch (_) { el.disabled = false; return; }
-  toast(ds.length ? `Excluído. ${ds[0].v > 0 ? `${brl(ds[0].v)} voltou para o saldo` : `${brl(-ds[0].v)} saiu do saldo`}: na conta hoje ${brl(saldoHoje())}` : 'Lançamento excluído', 6000); closeSheet(); };
+  toast(ds.length ? `Excluído. ${ds[0].v > 0 ? `${brl(ds[0].v)} voltou para o saldo` : `${brl(-ds[0].v)} saiu do saldo`}: ${ds[0].id === 'vale' ? `no vale hoje ${brl(saldoVAHoje())}` : `na conta hoje ${brl(saldoHoje())}`}` : 'Lançamento excluído', 6000); closeSheet(); };
 A.delGrupo = async el => { if (el.dataset.ok !== '1') { el.dataset.ok = '1'; el.textContent = 'Confirmar: excluir todas'; return; } const g = S.lanc.filter(l => l.grupo === el.dataset.g), ds = saldoDelta(g, []); try { for (const l of g) await del(COLS.lanc, l.id); toast(`${g.length} parcelas excluídas`); closeSheet(); saldoPerg(ds); } catch (_) {} };
 
 // pagar contas fixas / empréstimos
@@ -5890,13 +5915,13 @@ F.pagar = async f => {
   const d = Object.fromEntries(new FormData(f)); const m = d.m || S.mes;
   const ref = d.kind === 'fixo' ? S.fixos.find(x => x.id === d.id) : S.emps.find(x => x.id === d.id);
   const v = parseValor(d.valor); if (!(v > 0)) return toast('Informe o valor.');
-  try { await criarLanc(lancDePendente(d.kind, ref, m, v, d.data)); toast('Registrado'); closeSheet(); } catch (_) {}
+  try { const ids = await criarLanc(lancDePendente(d.kind, ref, m, v, d.data)); toast('Registrado'); closeSheet(); pergFora(ids); } catch (_) {}
 };
 A.pagarTodos = async el => {
   const pend = pendentesMes(S.mes); el.disabled = true;
-  try { for (const p of pend) await criarLanc(lancDePendente(p.kind, p.ref, S.mes)); toast(`${pend.length} contas marcadas`); } catch (_) { el.disabled = false; }
+  try { const ids = []; for (const p of pend) ids.push(...await criarLanc(lancDePendente(p.kind, p.ref, S.mes))); toast(`${pend.length} contas marcadas`); pergFora(ids); } catch (_) { el.disabled = false; }
 };
-A.desfazer = async el => { try { await del(COLS.lanc, el.dataset.id); toast('Desfeito'); } catch (_) {} };
+A.desfazer = async el => { const ds = saldoDelta(S.lanc.filter(x => x.id === el.dataset.id), []); try { await del(COLS.lanc, el.dataset.id); toast('Desfeito'); saldoPerg(ds); } catch (_) {} };
 
 // contas fixas
 function formFixo(f = {}, mOpt = null) {
@@ -6845,7 +6870,7 @@ function parseImport(txt) {
   return out;
 }
 F.importar = async fm => { const r = parseImport(fm.t.value); if (!r.length) return toast('Não reconheci nenhuma linha. Confira o formato.'); const b = fm.querySelector('[type=submit]'); b.disabled = true;
-  try { let i = 0; for (const o of r) { await criarLanc(o); i++; if (i % 10 === 0) b.textContent = `Importando ${i}/${r.length}…`; } toast(`${r.length} lançamentos importados`); closeSheet(); } catch (_) { b.disabled = false; } };
+  try { let i = 0; for (const o of r) { await criarLanc({...o, noSd:'ext'}); i++; if (i % 10 === 0) b.textContent = `Importando ${i}/${r.length}…`; } toast(`${r.length} lançamentos importados`); closeSheet(); } catch (_) { b.disabled = false; } };
 
 // IA: dicas
 A.aiDicas = async () => {
