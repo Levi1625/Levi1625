@@ -6,7 +6,7 @@
 <link rel="icon" href="icon-192.png"><link rel="apple-touch-icon" href="icon-180.png">
 <meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Bolso em Dia"><meta name="apple-mobile-web-app-status-bar-style" content="default">
-<script>window.__versao = '23/12 22:09';</script>
+<script>window.__versao = '23/12 22:24';</script>
 <style>*,*::before,*::after{box-sizing:border-box}html,body{margin:0;padding:0}</style>
 <script src="shim.js"></script>
 </head><body>
@@ -623,7 +623,7 @@ body.vbolso main>.ph:first-child .mesnav{background:var(--b-g2);border:0;color:#
 .kc .num{margin-left:auto;font:750 1.1rem var(--f-display);white-space:nowrap;letter-spacing:-.01em}.kc .kq{font:600 13px/22px var(--f-body);min-width:22px;padding:0 6px;border-radius:11px;background:var(--line);text-align:center}.kc>.kt{border-top:2px solid var(--ink);font-weight:700;min-height:56px}.kc>.kt .num{font-size:1.6rem;font-weight:800}.kc ul{list-style:none;margin:0;padding:0 19px 10px 0}.kc li{display:flex;gap:10px;font-size:.94rem;padding:4px 0;align-items:baseline}.kc li>span:first-child{flex:none;width:24px;opacity:.75;font-variant-numeric:tabular-nums}.kc li>span:nth-child(2){flex:1;min-width:0}.kc li .num{font-size:.98rem;font-weight:650}
 .atl{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin:2px 0 22px}.atl button{display:grid;justify-items:center;align-content:start;gap:7px;border:0;background:none;color:inherit;padding:0;font:600 .82rem/1.2 var(--f-body);text-align:center;cursor:pointer}.atl span{width:60px;height:60px;border-radius:20px;background:var(--surface);display:grid;place-items:center;color:var(--accent)}
 .colz{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:6px;align-items:end;margin-bottom:10px}.colz>*{display:grid;align-content:end;justify-items:center;gap:5px;height:100%;font-size:.82rem;text-align:center;line-height:1.15}.colz i{display:block;width:100%;border-radius:10px 10px 4px 4px;background:var(--accent);min-height:5px}.colz .num{font:750 .86rem var(--f-display);white-space:nowrap}.colz .min i{background:var(--cor)}.colz .min b{color:var(--neg)}
-.anoz{overflow-x:auto;scrollbar-width:none;grid-auto-columns:minmax(20px,1fr);height:228px;margin:18px 0 0;gap:5px}.anoz button{border:0;background:none;color:#fff;padding:0;cursor:pointer;font:500 .8rem var(--f-body)}.anoz i{background:var(--b-bor);border-radius:8px 8px 3px 3px}.anoz .min i{background:var(--cor)}.anoz .falta i{background:repeating-linear-gradient(45deg,var(--cor) 0 5px,#fff 5px 7px)}.anoz [aria-pressed=true] i{background:var(--mint)}.anoz b{font-weight:500}.anoz button b{color:#fff}.anoz small{font-size:.68rem;opacity:.75;min-height:1em}.anoz .mk{height:16px;line-height:16px;opacity:1;overflow:hidden}.anoz button.min b{color:#fff}.anoz i{overflow:hidden}.anoz em{display:block;width:100%}.anoz .gd{background:#7FE0AE}.anoz .us{border:1.5px dashed rgba(255,255,255,.75);border-bottom:0;border-radius:8px 8px 0 0;box-sizing:border-box;margin-bottom:-5px}.anol i.us{border:1.5px dashed currentColor}.anoz [aria-pressed=true] b{font-weight:800}
+.anoz{overflow-x:auto;scrollbar-width:none;grid-auto-columns:minmax(20px,1fr);height:228px;margin:18px 0 0;gap:5px}.anoz button{border:0;background:none;color:#fff;padding:0;cursor:pointer;font:500 .8rem var(--f-body)}.anoz i{background:var(--b-bor);border-radius:8px 8px 3px 3px}.anoz .min i{background:var(--cor)}.anoz .falta i{background:repeating-linear-gradient(45deg,var(--cor) 0 5px,#fff 5px 7px)}.anoz [aria-pressed=true] i{background:var(--mint)}.anoz b{font-weight:500}.anoz button b{color:#fff}.anoz small{font-size:.68rem;opacity:.75;min-height:1em}.anoz .mk{height:16px;line-height:16px;opacity:1;overflow:hidden}.anoz button.min b{color:#fff}.anoz i{overflow:hidden}.anoz em{display:block;width:100%}.anoz .gd{background:#7FE0AE}.anoz .us{border:1.5px dashed rgba(255,255,255,.75);border-bottom:0;border-radius:8px 8px 0 0;box-sizing:border-box;margin-bottom:-5px}.cobop{display:grid;gap:4px;width:100%;text-align:left;font:inherit;color:inherit;border:0;cursor:pointer;margin-bottom:10px}.anol i.us{border:1.5px dashed currentColor}.anoz [aria-pressed=true] b{font-weight:800}
 body.vbolso .sec2,:root[data-theme=dark] body.vbolso .sec2{border:0;border-radius:24px;padding:18px;margin-bottom:14px}
 body.vbolso .sec2-h{margin-bottom:8px;flex-wrap:wrap}body.vbolso .btn{border-radius:15px;min-height:44px}body.vbolso .btn.sm{min-height:40px;border-radius:13px}
 body.vbolso .sec2 .btn:not(.pri):not(.dang){background:var(--bg);border-color:transparent}
@@ -1469,13 +1469,92 @@ function anoDetalheHTML(m) {
     const cxI = Math.round(x.cx || 0), onde = x.livre > 0.5 && cxI > 0 ? li('Na caixinha', '', cxI) + li('Na conta', x.livre >= colchao(m) - 0.5 ? folgaCurta(m) : '', Math.round(x.livre) - cxI) : '';
     const parte = cx.map(o => { const v = gm.out[k].cx[o.id], df = v - ant(o); return li(`À parte: ${esc(nomeObj(o))}`, Math.abs(df) > 0.5 ? `${df > 0 ? 'entra' : 'usa'} ${brl0(Math.abs(df))} neste mês` : '', v); }).join('');
     h = `<section class="sec2" id="anoGuardado"><div class="sec2-h"><h2>O guardado em ${P}</h2></div>${contaHTML(g.rows)}${onde || parte ? `<div class="subk">${onde}${parte}</div>` : ''}${u && u.cx > 0.5 ? `<p class="small muted">No dia ${u.dias[0]} a conta pega ${brl0(u.cx)} da caixinha até o dinheiro entrar e devolve no mesmo mês.</p>` : ''}</section>` + h; }
+  h = faltaHTML(m, true) + h;
   if (d) h += `<section class="sec2" id="anoDia"><div class="sec2-h"><h2>Dia a dia já contado em ${P}</h2></div>${contaHTML(d)}<p class="small muted">O que sai da conta e da fatura já está descontado do que fica em ${P}. A comida sai do vale${x.cobre > 0.5 ? `, que não cobre ${brl0(x.cobre)}: essa parte sai da conta e também já está descontada` : ''}.</p></section>`;
   else h += `<section class="sec2" id="anoDia"><div class="sec2-h"><h2>Dia a dia já contado em ${P}</h2></div><p class="small muted">Não há mais gasto do dia a dia previsto neste mês.</p></section>`;
   return h;
 }
+// ---- De onde vai sair? ---- Nenhum mês e nenhum dia pode ficar negativo: quando falta e o guardado não cobre, o app pergunta.
+// faltaMes: duro = o que não tem de onde sair (o mês não fecha, ou num dia a conta só passaria no cartão); cheque = o que passaria pelo cheque especial combinado em Ajustes
+function faltaMes(m) {
+  const C = cacheDados(); C.fm = C.fm || new Map(); if (C.fm.has(m)) return C.fm.get(m);
+  const x = fluxoDe(m), lm = x && !x.semSaldo ? linhaMes(m) : null; let r = null;
+  if (lm && lm.usoP) { const u = lm.usoP, CQ = chequeCfg(), neg = x.livre < -0.5, cb = neg ? cobreGuardado(m) : null, cred = u.cred + (CQ.ok ? 0 : u.cheque), ok = (S.cfg.cobrir || {})[m];
+    let duro = neg ? Math.max(0, Math.max(-x.livre, cred) - (cb ? cb.v : 0)) : cred, cheque = CQ.ok && !neg ? u.cheque : 0; if (cb && cb.tudo) duro = 0; if (ok && duro <= (+ok.v || 0) + 1) duro = 0;
+    const dia = u.dias[0] || (neg ? lm.nd : 1), en = lm.E.filter(p => walletRec(p.ref || {}) === 'conta' && p.dia > dia && !p.noSaldo).map(p => p.dia).sort((a, b) => a - b), rec = en.find(d => lm.ritmo && d > lm.ritmo.minD) || en[0] || null;   // o dinheiro que tira a conta do aperto
+    if (duro >= 1 || cheque >= 1) r = {m, duro:r2(duro), cheque:r2(cheque), v:r2(duro + cheque), dia, entra:rec, tipo:neg ? 'mes' : 'dia', x, lm}; }
+  C.fm.set(m, r); return r;
+}
+const primeiraFalta = () => { for (const x of fluxo()) { const f = faltaMes(x.m); if (f && f.duro >= 1) return f; } return null; };
+const faltaTxt = f => f.duro < 1 ? `Em ${ymLabel(f.m)} a conta usa ${brl0(f.cheque)} do cheque especial, a partir do dia ${f.dia}` : f.tipo === 'mes' ? `${ymLong(f.m)} não fecha: faltam ${brl0(f.duro)}${f.duro > -f.x.livre + 1 ? ` já no dia ${f.dia}` : ''}` : `No dia ${f.dia} de ${ymLong(f.m).toLowerCase()} a conta não aguenta: faltam ${brl0(f.duro)}${f.entra ? ` até o dinheiro entrar no dia ${f.entra}` : ''}`;
+// uma mudança = {cfg:{…}, docs:[{k:'fixos'|'objs', id, doc}]}; testar não grava nada
+function comMudanca(w, fn) {
+  const g = {cfg:S.cfg, objs:S.objs, fixos:S.fixos}, zera = () => { _flx = null; _pmC = null; _base = null; };
+  if (w.cfg) S.cfg = {...S.cfg, ...w.cfg}; (w.docs || []).forEach(d => { S[d.k] = S[d.k].map(o => o.id === d.id ? {...o, ...d.doc, id:o.id} : o); }); zera();
+  try { return fn(); } finally { Object.assign(S, g); zera(); }
+}
+function opcoesCobrir(m) {
+  const f = faltaMes(m); if (!f) return null; const m0 = ymNow(), P = ymLabel(m), out = [], F = fluxo(), i = F.findIndex(x => x.m === m), tinha = new Set(F.map(x => x.m).filter(k => (faltaMes(k) || {}).duro >= 1)), sn = s => String(s || '').replace(/\s*\(.*\)\s*$/, '');
+  const testa = w => comMudanca(w, () => ({v:(faltaMes(m) || {v:0}).v, nova:(fluxo().find(x => !tinha.has(x.m) && (faltaMes(x.m) || {}).duro >= 1) || {}).m || null}));
+  const poe = (k, t, sub, w, r = testa(w)) => { if (r.v < 1 || r.v < f.v * 0.9) out.push({k, t, sub, w, ...r}); return r; };   // saída que quase não ajuda não aparece
+  // 1) gastar menos por dia até o dinheiro entrar (o total do mês não muda)
+  const rt = f.lm.ritmo; if (f.tipo === 'dia' && rt && rt.length > 1 && !(S.cfg.ritmo || {})[m]) poe('ritmo', 'Gastar menos por dia até o dinheiro entrar', rt.map(k => `${k.de === k.ate ? `dia ${k.de}` : `dias ${k.de} a ${k.ate}`}: ${k.v < 1 ? 'nada' : `${brl0(Math.floor(k.v))} por dia`}`).join(' · ') + '. O total do mês não muda.', {cfg:{ritmo:{...(S.cfg.ritmo || {}), [m]:true}}});
+  // 2) pagar uma conta depois que o dinheiro entrar
+  if (f.tipo === 'dia' && f.entra) { const cs = [...f.lm.L, ...f.lm.G].filter(p => (p.kind === 'fixo' || p.kind === 'fxConta') && p.ref && p.ref.id && !p.noSaldo && p.dia < f.entra && p.valor > 1), doc = p => ({k:'fixos', id:p.ref.id, doc:{ajustes:{...(p.ref.ajustes || {}), [m]:{...((p.ref.ajustes || {})[m] || {}), dia:f.entra}}}});
+    const um = cs.slice().sort((a, b) => a.valor - b.valor).filter(p => p.valor >= f.v - 1).slice(0, 6).map(p => ({p, r:testa({docs:[doc(p)]})})).filter(y => y.r.v < 1).slice(0, 2);
+    um.forEach(({p, r}) => poe('dia', `Pagar ${sn(p.desc)} no dia ${f.entra}`, `Só em ${P}: sai do dia ${p.dia} para o dia em que o dinheiro entra (${brl0(p.valor)}). Veja antes se dá para mudar o vencimento.`, {docs:[doc(p)]}, r));
+    if (!um.length && cs.length > 1) { const g = []; let r = null; for (const p of cs.slice().sort((a, b) => b.valor - a.valor).slice(0, 5)) { g.push(p); r = testa({docs:g.map(doc)}); if (r.v < 1) break; } poe('dia', `Pagar ${g.length} contas no dia ${f.entra}`, `Só em ${P}: ${eJunta(g.map(p => `${sn(p.desc)} (${brl0(p.valor)})`))}.`, {docs:g.map(doc)}, r); } }
+  // 3) diminuir o dia a dia: só neste mês, ou um pouco em cada mês até lá
+  const corta = (ms, q) => { const om = {...(S.cfg.orcMes || {})}; ms.forEach(k => { const pr = projPool(k).proj, g = k === m0 ? ajusteMes(m0).gasto : {}; om[k] = {...(om[k] || {})}; Object.keys(pr).forEach(c => { if (pr[c] > 0.5) { const ja = Math.min(pr[c], g[c] || 0); om[k][c] = r2(ja + (pr[c] - ja) * (1 - q)); } }); }); return {cfg:{orcMes:om}}; };
+  const soma = k => sum(Object.values(projPool(k).proj), v => v), ate = []; for (let k = addM(m0, 1); k < m; k = addM(k, 1)) ate.push(k); ate.push(m);
+  for (const ms of m > m0 && ate.length > 1 ? [[m], ate] : [[m]]) { if (soma(m) < 1) break;
+    // o menor corte que resolve, de 5 em 5%; sem corte que resolva, metade já ajuda
+    let q = 1, r = testa(corta(ms, 1)); if (r.v >= 1) { if (ms.length === 1 && ate.length > 1) continue; q = 0.5; r = testa(corta(ms, q)); } else { let lo = 0, hi = 20; while (hi - lo > 1) { const md = (lo + hi) >> 1, t = testa(corta(ms, md / 20)); if (t.v < 1) { hi = md; r = t; } else lo = md; } q = hi / 20; }
+    const pc = Math.round(q * 100), nd = m === m0 ? ' (o que já foi gasto fica)' : '', vai = k => `${ymLabel(k)} ${brl0(soma(k))} → ${brl0(soma(k) * (1 - q))}`;
+    poe('dd', pc === 100 ? `Não gastar mais no dia a dia ${ms.length > 1 ? 'até' : 'em'} ${P}` : `Diminuir o dia a dia em ${pc}% ${ms.length > 1 ? 'até' : 'em'} ${P}`, `${m === m0 ? '' : ms.length > 1 ? `De ${ymLabel(ms[0])} a ${P}: ${ms.slice(0, 3).map(vai).join('; ')}${ms.length > 3 ? '…' : ''}. ` : `${vai(m)}. `}Igual em todas as categorias${nd}. Comida não muda.`, corta(ms, q), r); if (r.v < 1 && q <= 0.2) break; }
+  // 4) adiar uma compra ou reserva deste mês
+  objsAtivos().filter(o => o.alvo === m && ['plano', 'reserva', 'emergencia'].includes(tipoCx(o)) && o !== objSobras() && !fixoPagoPor(o) && objFalta(o) > 1).forEach(o => { for (let k = 1; k <= 12 && addM(m, k) <= F[F.length - 1].m; k++) { const w = {docs:[{k:'objs', id:o.id, doc:{alvo:addM(m, k)}}]}, r = testa(w); if (!r.nova && (r.v < 1 || r.v < f.v - 1)) { poe('adiar', `Adiar ${nomeObj(o)} para ${ymLabel(addM(m, k))}`, `${brl0(objFalta(o))} saem de ${P}; ${ymLabel(addM(m, k))} é o primeiro mês em que cabe.`, w, r); break; } } });
+  // 5) tirar de uma caixinha (o mês que não fecha já conta com a reserva de emergência e as caixinhas livres)
+  const GM = guardadoMesAMes(), k0 = GM.out.findIndex(l => l.m === m), tem = o => k0 > 0 ? GM.out[k0 - 1].cx[o.id] || 0 : objGuardado(o);
+  if (f.tipo === 'dia' && m > m0) objsAtivos().filter(o => o !== objSobras() && o.alvo !== m && tem(o) > 1).sort((a, b) => (tipoCx(b) === 'emergencia') - (tipoCx(a) === 'emergencia') || tem(b) - tem(a)).slice(0, 3).forEach(o => { const v = Math.min(Math.ceil(f.v), Math.floor(tem(o))); poe('cx', `Tirar ${brl0(v)} da caixinha ${nomeObj(o)}`, `Ela terá ${brl0(tem(o))} e fica com ${brl0(tem(o) - v)}.${o.alvo && o.alvo > m ? ` É para ${ymLabel(o.alvo)}: devolva antes.` : fixoPagoPor(o) ? ` Ela paga ${sn(fixoPagoPor(o).desc)}: devolva depois.` : ''}`, {docs:[{k:'objs', id:o.id, doc:{usos:[...(o.usos || []), {m, v, para:`não faltar em ${P}`}]}}]}); });
+  // 6) no cartão: só se a fatura do mês seguinte aguenta
+  const c = cartaoPrincipal(), pr = F[i + 1]; if (c && f.duro >= 1 && !(+c.limite > 0 && f.duro > +c.limite) && (f.tipo === 'dia' || (pr && pr.livre >= -0.5))) { const pt = f.lm.pontes.find(p => p.kind === 'ponteCred'); poe('cartao', `Passar ${brl0(f.duro)} no ${sn(c.nome)}`, `${pt ? pt.sub.replace(/^.*?(passe no cartão)/, '$1').replace(/^./, y => y.toUpperCase()) : 'Entra na fatura do mês seguinte'}.${pr ? ` ${ymLabel(pr.m)} termina com ${brl0(pr.livre)}, já pagando isso.` : ''}`, {cfg:{cobrir:{...(S.cfg.cobrir || {}), [m]:{t:'cartao', v:Math.ceil(f.duro)}}}}); }
+  const n = o => (o.v < 1 ? 0 : 10) + (o.nova ? 5 : 0); return {f, ops:out.map((o, j) => ({...o, j})).sort((a, b) => n(a) - n(b) || a.j - b.j)};
+}
+let _cob = null;
+A.cobrir = el => { const m = el.dataset.m || (primeiraFalta() || {}).m; if (!m) return toast('Nenhum mês falta agora.'); openSheet('De onde vai sair?', '<div id="cobrir-b"><p class="small muted">Testando as saídas…</p></div>'); setTimeout(() => cobrirDesenhar(m), 30); };
+function cobrirDesenhar(m) {
+  const b = $('#cobrir-b'); if (!b) return; const R = opcoesCobrir(m), ro = soVer(), des = _cob && _cob.feito === m ? '<button class="btn" type="button" data-a="cobreDesfaz" style="margin-top:10px">Desfazer</button>' : '';
+  if (!R) { const px = primeiraFalta(); b.innerHTML = `<p><b class="pos">${esc(ymLong(m))} fecha</b> e nenhum dia fica negativo.</p><div class="kc">${mesFechaLinhas(m)}</div>${px ? `<button class="btn pri" data-a="cobrir" data-m="${px.m}" style="margin-top:12px;width:100%">Ver ${ymLabel(px.m)}: faltam ${brl0(px.duro)}</button>` : ''}${des}`; return; }
+  const {f, ops} = R, m0 = ymNow(); _cob = {..._cob, m, ops}; const via = objsAtivos().filter(o => ehViagem(o) && planosDoMes(m).some(y => y.k === o.nome));
+  const fxs = f.lm.L.filter(p => p.kind === 'fixo' && p.ref && p.ref.id && p.valor > 1).sort((a, c) => c.valor - a.valor);
+  b.innerHTML = `<p style="margin:0 0 4px"><b class="${f.duro >= 1 ? 'neg' : ''}">${esc(faltaTxt(f))}.</b></p><p class="small muted" style="margin:0 0 10px">${f.duro >= 1 ? 'Tem que sair de algum lugar. Escolha uma saída; se não cobrir tudo, eu pergunto do resto.' : 'Está dentro do combinado em Ajustes. Se quiser evitar, escolha uma saída.'}</p>
+    <div id="cobrirOps">${ops.map((o, k) => `<button type="button" class="sec2 cobop" ${ro ? 'disabled' : `data-a="cobreOp" data-i="${k}"`}><b>${esc(o.t)}</b><span class="small muted">${esc(o.sub)}</span><span class="small ${o.v < 1 && !o.nova ? 'pos' : 'warnc'}"><b>${o.v < 1 ? 'Resolve' : `Ainda faltam ${brl0(o.v)}`}${o.nova ? `, mas aí falta em ${ymLabel(o.nova)}` : ''}</b></span></button>`).join('') || '<p class="small">Nenhuma saída pronta cobre isso: mude uma conta ou o planejamento abaixo.</p>'}</div>
+    ${ro ? '' : `<h3 style="margin:14px 0 6px">Ou mude você</h3><details class="small"><summary style="cursor:pointer;min-height:40px;font-weight:600">Mudar uma conta de ${ymLabel(m)}</summary><div class="kc">${fxs.map(p => `<div><span>${esc(p.desc)}<small class="muted" style="display:block">dia ${p.dia}</small></span><span class="num">${brl0(p.valor)}</span><button class="btn sm" data-a="editFixoMes" data-id="${p.ref.id}" data-m="${m}">Mudar</button></div>`).join('')}</div></details>
+    <div class="row" style="gap:8px;flex-wrap:wrap;margin-top:6px"><button class="btn sm" data-a="cobrePlan" data-m="${m}">Mudar o planejamento</button>${via.map(o => `<button class="btn sm" data-a="objGuia" data-id="${o.id}">Rever ${esc(nomeObj(o))}</button>`).join('')}</div>
+    <form class="form" data-f="cobreEntra" data-m="${m}" style="margin-top:12px"><label class="fld"><span>Vai entrar um dinheiro a mais? Quanto</span><input name="v" inputmode="decimal" placeholder="${fv(Math.ceil(f.v))}"></label><label class="fld"><span>Dia</span><input name="d" type="date" min="${hoje()}" value="${m}-${pad(Math.max(m === m0 ? +hoje().slice(8) : 1, Math.min(f.dia, f.lm.nd)))}"></label><button class="btn" type="submit">Contar com esse dinheiro</button></form>`}${des}`;
+}
+const mesFechaLinhas = m => { const g = guardadoDoMes(m); return g ? contaHTML(g.rows).replace(/^<div class="kc">|<\/div>$/g, '') : ''; };
+A.cobreOp = async el => { const o = _cob && _cob.ops && _cob.ops[+el.dataset.i], m = _cob && _cob.m; if (!o) return; document.querySelectorAll('.cobop').forEach(x => { x.disabled = true; });
+  const volta = {cfg:o.w.cfg ? Object.fromEntries(Object.keys(o.w.cfg).map(k => [k, S.cfg[k] || {}])) : null, docs:(o.w.docs || []).map(d => ({col:COLS[d.k], id:d.id, doc:strip(S[d.k].find(x => x.id === d.id))}))};
+  try { if (o.w.cfg) await saveCfg(o.w.cfg); for (const d of o.w.docs || []) { const a = S[d.k]; await put(COLS[d.k], d.id, {...strip(a.find(x => x.id === d.id)), ...d.doc}); await esperaDados(d.k, a); } } catch (_) { document.querySelectorAll('.cobop').forEach(x => { x.disabled = false; }); return; }
+  _flx = null; _base = null; _cob = {feito:m, volta}; toast(`${o.t}: feito`); render(); cobrirDesenhar(m); };
+A.cobreDesfaz = async el => { const v = _cob && _cob.volta, m = _cob && _cob.feito; if (!v) return; el.disabled = true; try { if (v.cfg) await saveCfg(v.cfg); for (const x of v.docs) { const k = Object.keys(COLS).find(q => COLS[q] === x.col), a = S[k]; if (x.doc) await put(x.col, x.id, x.doc); else await del(x.col, x.id); await esperaDados(k, a); } } catch (_) { el.disabled = false; return; } _cob = null; _flx = null; _base = null; toast('Desfeito: voltou como estava'); render(); cobrirDesenhar(m); };
+A.cobrePlan = el => { S.plMes = el.dataset.m; closeSheet(); location.hash = '#planejamento'; render(); };
+F.cobreEntra = async fm => { const v = parseValor(fm.v.value), d = fm.d.value, m = fm.dataset.m; if (!(v > 0)) return toast('Informe o valor.'); if (!d || d < hoje()) return toast('Escolha um dia de hoje em diante.'); const a = S.lanc, ids = new Set(a.map(l => l.id));
+  try { await criarLanc({tipo:'receita', desc:'Dinheiro a mais previsto', cat:'Outras receitas', data:d, valor:r2(v), meio:'pix'}); await esperaDados('lanc', a); } catch (_) { return; }
+  const n = S.lanc.find(l => !ids.has(l.id)); _flx = null; _base = null; _cob = n ? {feito:m, volta:{cfg:null, docs:[{col:COLS.lanc, id:n.id, doc:null}]}} : null; toast(`${brl0(v)} previstos para ${dCurto(d)}`); render(); cobrirDesenhar(m); };
+// Mês e Ano: o aviso com o botão, e quanto dá por dia quando o mês pede ritmos diferentes
+function faltaHTML(m, so = false) {
+  const f = faltaMes(m), r = (linhaMes(m) || {}).ritmo, noR = (S.cfg.ritmo || {})[m]; let h = '';
+  if (f && !(so && f.duro < 1)) h += `<section class="sec2 faltaM" style="border:2px solid var(--${f.duro >= 1 ? 'neg' : 'warn'})"><b>${esc(faltaTxt(f))}.</b><button class="btn ${f.duro >= 1 ? 'pri' : ''}" data-a="cobrir" data-m="${m}" style="margin-top:10px;width:100%">${f.duro >= 1 ? 'De onde vai sair?' : 'Ver como evitar'}</button></section>`;
+  if (!so && r && r.length > 1 && r.falta < 1 && (noR || (f && f.tipo === 'dia'))) h += `<section class="sec2" id="ritmoMes"><div class="sec2-h"><h2>Quanto dá por dia</h2></div><p class="small muted" style="margin:-4px 0 6px">Dia a dia pago na conta, sem nenhum dia ficar negativo.</p><div class="subk">${r.map(k => `<div><span>${k.de === k.ate ? `Dia ${k.de}` : `Dias ${k.de} a ${k.ate}`}</span><span class="num">${k.v < 1 ? 'nada' : `${brl0(Math.floor(k.v))} por dia`}</span></div>`).join('')}</div>${noR && !soVer() ? `<button class="btn sm" data-a="ritmoTira" data-m="${m}" style="margin-top:8px">Voltar a dividir igual</button>` : ''}</section>`;
+  return h;
+}
+A.ritmoTira = async el => { const r = {...(S.cfg.ritmo || {})}; delete r[el.dataset.m]; try { await saveCfg({ritmo:r}); _flx = null; toast('O dia a dia voltou a ser dividido igual'); } catch (_) {} };
 // sino: quantas coisas esperam uma resposta
-const nResolver = () => soVer() ? 0 : lembretesHoje().length + S.lanc.filter(l => l.revisar).length + (extratoSemana() ? 1 : 0);
-A.irResolver = () => { const vai = () => { const el = document.querySelector('#lembHoje:not([hidden]),#capPergunta:not([hidden]),#extSemana:not([hidden]),#aviso1:not([hidden])'); if (el) el.scrollIntoView({behavior:'smooth', block:'center'}); else toast('Nada para resolver agora.'); }; if (S.view === 'inicio') return vai(); location.hash = '#inicio'; setTimeout(vai, 500); };
+const nResolver = () => soVer() ? 0 : lembretesHoje().length + S.lanc.filter(l => l.revisar).length + (extratoSemana() ? 1 : 0) + (primeiraFalta() ? 1 : 0);
+A.irResolver = () => { const vai = () => { const el = document.querySelector('#cobrirHoje,#lembHoje:not([hidden]),#capPergunta:not([hidden]),#extSemana:not([hidden]),#aviso1:not([hidden])'); if (el) el.scrollIntoView({behavior:'smooth', block:'center'}); else toast('Nada para resolver agora.'); }; if (S.view === 'inicio') return vai(); location.hash = '#inicio'; setTimeout(vai, 500); };
 const hdBolso = (titulo, sub) => { const n = S.db ? nResolver() : 0; return `<div class="hd"><div><small>${sub}</small><h1>${titulo}</h1></div>${olhoBtn()}${soVer() ? '' : `<button class="rb" data-a="irResolver" aria-label="Para resolver: ${n}">${svgI(VI.sino, 22)}${n ? `<em>${n}</em>` : ''}</button>`}<button class="rb" data-a="menu" aria-label="Menu">${svgI('M4 7h16M4 12h16M4 17h10', 22)}</button></div>`; };
 // Os cartões do bolso: cada um com o seu valor e a sua conta
 function cartoesBolso(pg) {
@@ -2000,7 +2079,7 @@ function vHoje() {
         : ap ? `<span class="fim warn">${ap.m === addM(m, 1) ? `Para cobrir os ${brl0(ap.falta)}: ${apertoCobre(ap)}.` : apertoTxt(ap)}</span>`
         : lv < -0.5 ? (() => { const cb = cobreGuardado(pg.pior); return cb && cb.tudo ? `<span class="fim warn">Em ${ymLabel(pg.pior)} a conta fica ${brl0(-lv)} abaixo: o guardado cobre (${esc(eJunta(cb.nomes))}). Veja em Ano.</span>` : `<span class="fim neg">Falta tirando tudo: <span class="nw">${brl0(-lv - (cb ? cb.v : 0))}</span> em ${ymLabel(pg.pior)}${cb ? ', mesmo usando o guardado' : ''}. Diminua o projetado ou um plano (veja em Ano).</span>`; })()
         : pg.limCaixa ? `<span class="fim warn">Até o dinheiro cair (${dCurto(pj.P1)}), a conta aguenta ${brl0(pg.porDiaCaixa)} por dia.</span>` : '';
-      topoB = topoHoje(hdB, pg); S._frase = frase; h = atalhosHoje() + h; }
+      topoB = topoHoje(hdB, pg); const pf = primeiraFalta(); S._frase = pf ? `${frase || `<span class="fim neg">${esc(faltaTxt(pf))}.</span>`}${soVer() ? '' : `<button class="btn sm pri" id="cobrirHoje" data-a="cobrir" data-m="${pf.m}" style="display:block;margin-top:8px">De onde vai sair?</button>`}` : frase; h = atalhosHoje() + h; }
     else h += `<section class="hz s-ok"><div class="hero-top"><div class="ring">${anelHTML(0)}<div class="in"><b class="num">${brl0(sh)}</b><small>na conta</small></div></div><div class="hero-r"><small>Falta o salário e as contas fixas</small><span style="font-size:.86rem;opacity:.85">para eu dizer quanto pode gastar por dia</span>${soVer() ? '' : '<button class="lk" data-a="onb" data-p="2">Responder (3 minutos)</button>'}</div></div>
       <div class="hero-m"><button data-a="saldoEdit"><small>Na conta</small><b class="num">${brl0(sh)}</b></button><button data-a="abrirGuardado"><small>Guardado</small><b class="num">${brl0(gd)}</b></button><button data-a="saldoEdit"><small>Vale</small><b class="num">${sva == null ? 'informar' : brl0(sva)}</b>${vd && vd.txt ? `<em>${esc(vd.txt)}</em>` : ''}</button></div></section>`;
   }
@@ -2359,6 +2438,15 @@ function itensMes(m) {
     else G.push({kind:'fxCx', ref:f, o, tipo:'despesa', valor:vF, desc:f.desc, dia, cat:f.cat, sub:`sai da caixinha ${nomeO}, não da conta`}); });
   const r = {L, E, G}; C.im.set(m, r); return r;
 }
+// Divide o dia a dia do mês pelos dias sem nenhum ficar negativo. saldos = a conta em cada dia sem o dia a dia. Gasta sempre igual,
+// e menos só até o dia que aperta; depois dele, o que sobrou do mês se divide de novo.
+function ritmar(saldos, total) {
+  const n = saldos.length, dia = [], partes = []; let i = 0, gasto = 0;
+  while (i < n) { let r = Math.max(0, (total - gasto) / (n - i)), fim = n; for (let j = i; j < n; j++) { const lim = (saldos[j] - gasto) / (j - i + 1); if (lim < r - 1e-6) { r = Math.max(0, lim); fim = j + 1; } }
+    for (let k = i; k < fim; k++) dia.push(r); gasto += r * (fim - i); const u = partes[partes.length - 1]; if (u && Math.abs(u.v - r) < 0.5) u.ate = fim - 1; else partes.push({de:i, ate:fim - 1, v:r}); i = fim; }
+  const falta = r2(Math.max(0, total - gasto)); if (n) dia[n - 1] += falta;   // o que não coube no mês: a conta mostra que falta
+  return {dia, partes, falta};
+}
 function linhaMes0(m) {
   const hojeM = ymNow(), d0 = +hoje().slice(8), I = itensMes(m), cl = a => a.map(p => ({...p}));
   const L = cl(I.L), E = cl(I.E), G = [];
@@ -2373,7 +2461,7 @@ function linhaMes0(m) {
   const todos = [...L, ...E, ...G].sort((a, b) => a.dia - b.dia || (a.tipo === 'receita' ? -1 : 1));
   // Linha do tempo do mês. A conta nunca fica negativa: se for faltar, tira da caixinha Sobras; se não der, crédito; por último, cheque especial.
   const fxs = fluxo(), ix = fxs.findIndex(x => x.m === m), nd = diasNoMes(m), d1 = m === hojeM ? d0 : 1;
-  let saldoD = null, ini = null, cxIni = 0, ddDia = 0, efeitoF = null; const pontes = [], usoP = {cx:0, cred:0, cheque:0, dias:[], chequeDias:0, chequeDe:0, chequeAte:0, juros:0, chequeFica:0};
+  let saldoD = null, ini = null, cxIni = 0, ddDia = 0, efeitoF = null, ritmo = null; const pontes = [], usoP = {cx:0, cred:0, cheque:0, dias:[], chequeDias:0, chequeDe:0, chequeAte:0, juros:0, chequeFica:0};
   if (ix >= 0) { const prevX = ix > 0 ? fxs[ix - 1] : null; let sd = ix === 0 ? saldoHoje() : (sobraCx() && prevX.livre >= 0 ? prevX.contaFim : prevX.livre);
     cxIni = sobraCx() ? (ix > 0 ? Math.max(0, prevX.cx || 0) : (objSobras() ? objGuardado(objSobras()) : 0)) : 0; ini = sd;
     // mês anterior não fechou: o que faltou foi para o cartão e aparece na fatura deste mês (a conta começa em zero)
@@ -2384,7 +2472,10 @@ function linhaMes0(m) {
       const noCartao = (d, v) => { const its = todos.filter(p => Math.max(p.dia, d1) >= d && p.tipo === 'despesa' && p.kind !== 'fatura' && efeito(p) < -0.5).sort((a, b) => a.dia - b.dia), out = []; let soma = 0;
         for (const p of its) { if (soma >= v - 0.5) break; const nome = String(p.curto || p.desc || '').replace(/\s*\(.*\)\s*$/, ''), falta = v - soma, val = -efeito(p); out.push(`${nome} (dia ${Math.max(p.dia, d1)}${val > falta + 0.5 ? `, ${brl0(falta)} dos ${brl0(val)}` : ''})`); soma += val; }
         return out.length ? `passe no cartão: ${eJunta(out)}` : 'ex.: aluguel ou outra conta por Pix no crédito'; };
-      const raw = {}; for (let d = d1; d <= nd; d++) { todos.filter(p => Math.max(p.dia, d1) === d && p.kind !== 'sobra').forEach(p => { sd += efeito(p); }); sd -= porDia; raw[d] = sd; }
+      // o maior gasto por dia que não deixa nenhum dia negativo (contando a caixinha). Só muda a projeção se a pessoa escolheu gastar assim (config.ritmo)
+      const seco = []; { let s0 = sd; for (let d = d1; d <= nd; d++) { todos.filter(p => Math.max(p.dia, d1) === d && p.kind !== 'sobra').forEach(p => { s0 += efeito(p); }); seco.push(s0 + cxDisp); } }
+      const rt = ritmar(seco, P.dia), noRitmo = !!(S.cfg.ritmo || {})[m]; ritmo = rt.partes.map(k => ({de:k.de + d1, ate:k.ate + d1, v:k.v})); ritmo.falta = rt.falta; { let mn = Infinity; seco.forEach((v, k) => { if (v <= mn + 0.005) { mn = v; ritmo.minD = d1 + k; } }); }   // o dia mais baixo do mês
+      const raw = {}; for (let d = d1; d <= nd; d++) { todos.filter(p => Math.max(p.dia, d1) === d && p.kind !== 'sobra').forEach(p => { sd += efeito(p); }); sd -= noRitmo ? rt.dia[d - d1] : porDia; raw[d] = sd; }
       // no 1º dia em que a conta ficaria negativa, cobre de uma vez o que falta até o dinheiro entrar: caixinha Sobras → crédito → cheque especial
       // com cheque especial (Ajustes): ele cobre só até o dinheiro entrar (o banco tira de volta nesse dia); o que passar do limite vai no crédito
       const CQ = chequeCfg(), Q = {}, q = k => Q[k] || 0;
@@ -2415,7 +2506,7 @@ function linhaMes0(m) {
   // quanto cada linha muda a conta (o mesmo cálculo do saldo do dia); as pontes (caixinha, crédito, cheque especial) também
   const EF_PONTE = {ponteCx:1, ponteCred:1, cheque:1, chequeVolta:-1, ponteVolta:-1, ponteFat:-1};
   const efeitoLinha = p => p.kind in EF_PONTE ? EF_PONTE[p.kind] * p.valor : efeitoF ? efeitoF(p) : 0;
-  return {L, E, G, pagos, pontes, saldoD, ini, cxIni, usoP, nd, d1, fxs, ix, ddDia, efeitoLinha};
+  return {L, E, G, pagos, pontes, saldoD, ini, cxIni, usoP, nd, d1, fxs, ix, ddDia, efeitoLinha, ritmo};
 }
 // Contas: calendário do mês com bolinhas (pagar, receber, já feito) e a lista com Paguei/Recebi.
 function vContasHoje() {
@@ -2426,6 +2517,7 @@ function vContasHoje() {
   const fx = fluxo().find(x => x.m === m), fim = fx ? fx.livre : null;
   const Ef = E.filter(p => !p.noSaldo), noVale = p => p.tipo === 'receita' && p.ref && p.kind !== 'uso' && walletRec(p.ref) !== 'conta', recV = sum(Ef.filter(noVale)), recC = sum(Ef) - recV;
   h += topoMes(m, [[m > hojeM ? 'Entra na conta' : 'A receber', recC], m > hojeM && linhasDoMes(m) ? ['Contas', -sum(linhasDoMes(m).filter(r => /^(Contas fixas|Faturas)$/.test(r.t)), r => r.v)] : ['A pagar', sum(L.filter(p => !p.noSaldo))], ['Fecha com', fim]]) + abasMes(aba);
+  h += faltaHTML(m);
   const sep = m === hojeM ? separadoInfo() : null;
   if (sep) h += `<div class="sec2" style="margin-bottom:14px;background:var(--warn-soft)"><b>⚠️ ${ymLabel(sep.ate)} fecha negativo pelo plano</b><p class="small" style="margin:4px 0 0">Faltam ${brl0(sep.v)}. Para cobrir: mude um plano, adie uma compra ou guarde ${brl0(sep.porMes)} por mês até lá. O "pode gastar" não muda sozinho por isso.</p><button class="btn sm" data-a="projIr2" data-m="${sep.ate}" style="margin-top:6px">Ver ${ymLabel(sep.ate)}</button></div>`;
   // previsto do dia a dia (sem dia certo) por categoria
@@ -3313,7 +3405,7 @@ function vAjuda() {
   h += `<details class="sec2" style="margin-bottom:12px"><summary style="cursor:pointer;font-weight:700">Como o app funciona</summary><ul class="small" style="margin:8px 0 0;padding-left:18px;line-height:1.6">
     <li><b>Hoje</b>: <b>Pode gastar</b> é o que ainda sai do salário no dia a dia deste mês, fora comida (o previsto de cada categoria é a média dos últimos meses, sem viagem, ou o valor que você pôs). <b>Vale</b> é o que ainda tem para comida. <b>Por dia</b> = pode gastar ÷ os dias que faltam, contando hoje. <b>Seu dinheiro até entrar mais</b> mostra o aperto mais perto e como cobrir; a lista mostra o que falta em cada categoria.</li>
     <li><b>Mês</b>: em <b>Contas</b>, a conta do mês em linhas que somam, o que falta pagar e receber (Paguei e Recebi) e o dinheiro a mais (férias, 13º, PLR) com destino. <b>Calendário</b> mostra quanto fica na conta em cada dia. <b>Gastos</b> mostra o que dá para cortar, com o previsto ao lado. <b>Cartões</b> mostra as faturas.</li>
-    <li><b>Ano</b>: quanto fica no fim de cada mês. O mais justo é marcado: o que sobra nele é o que dá para gastar a mais (ou guardar) sem faltar em nenhum mês. Amarelo é o mês que aperta no começo do seguinte; ✈️ tem viagem e 🛍️ tem compra planejada. Verde é o que o mês guardou; tracejado é o que usou do guardado. Toque no mês: a conta dele tirando tudo, quanto usa do guardado e quanto fica.</li>
+    <li><b>Ano</b>: quanto fica no fim de cada mês. O mais justo é marcado: o que sobra nele é o que dá para gastar a mais (ou guardar) sem faltar em nenhum mês. Amarelo é o mês que aperta no começo do seguinte; ✈️ tem viagem e 🛍️ tem compra planejada. Verde é o que o mês guardou; tracejado é o que usou do guardado. Toque no mês: a conta dele tirando tudo, quanto usa do guardado e quanto fica. Se um mês ou um dia não fecha, o botão <b>De onde vai sair?</b> mostra as saídas: gastar menos por dia, mudar o dia de uma conta, adiar uma compra, usar uma caixinha ou o cartão.</li>
     <li><b>Viagem</b>: no Ano, toque nela e em <b>Guia</b>. Lá estão o planejado, o que já saiu e o que ainda pode (no total, da conta, do vale e do cartão, e em cada item), o que entrou fora do plano e o que ficou a menos. Com a viagem andando, cada item aberto segue previsto pela média do que já saiu, até você tocar em <b>Terminei este item</b>; em <b>Mudar previsão</b> você põe outro valor. Ao lançar, diga o item (<i>almoço 45 alimentação férias</i>). Uma semana antes e durante a viagem, a tela Hoje mostra uma linha com o que ainda pode e os itens do dia, e o lembrete das 8h no WhatsApp também (abra o app pelo menos 1 vez por semana para os números ficarem certos). Na volta, toque em <b>Voltei</b>: o que sobrou não sai mais. <b>Ver resultado</b> compara o planejado com o gasto de cada item.</li>
     <li><b>Passou numa categoria?</b> O excesso sai das outras, proporcional ao que faltava em cada uma. "Terminei este gasto" faz o contrário: o que sobrou vai para as outras.</li>
     <li><b>Comida</b>: limite próprio, sai do vale. Vale só paga comida.</li>
@@ -4168,11 +4260,13 @@ function folgaInfo(m) {
   const efeito = p => p.kind === 'fxCx' ? 0 : p.kind === 'uso' ? p.valor : p.kind === 'lanc' ? (p.tipo === 'receita' ? p.valor : -p.valor) : p.tipo === 'receita' ? (walletRec(p.ref || {}) === 'conta' ? p.valor : 0) : -p.valor;
   const diaConta = sum(projMes(n).linhas.filter(l => l.tipo === 'previsto' && !/^Crédito /.test(l.lugar) && !isVLg(l.lugar)), l => l.v) / nd;
   let s = 0, mn = 0, dMin = 0; const curva = [];
-  for (let d = 1; d <= nd; d++) { todos.filter(p => Math.max(1, p.dia) === d).forEach(p => { s += efeito(p); }); s -= diaConta; curva.push(s); if (s < mn - 0.005) { mn = s; dMin = d; } }
+  // gastando no ritmo que o mês aguenta (config.ritmo), o dia a dia espera o dinheiro entrar: só pesa no fim do mês
+  const noR = !!(S.cfg.ritmo || {})[n];
+  for (let d = 1; d <= nd; d++) { todos.filter(p => Math.max(1, p.dia) === d).forEach(p => { s += efeito(p); }); s -= noR ? (d === nd ? diaConta * nd : 0) : diaConta; curva.push(s); if (s < mn - 0.005) { mn = s; dMin = d; } }
   const entra = todos.filter(p => p.kind !== 'uso' && p.tipo === 'receita' && efeito(p) > 0.5).map(p => Math.max(1, p.dia)).sort((a, b) => a - b);
   const ate = entra.find(d => d > dMin) || null;
   const itens = todos.filter(p => Math.max(1, p.dia) <= dMin && efeito(p) < -0.5).map(p => ({desc:p.curto || p.desc, v:-efeito(p), dia:Math.max(1, p.dia)})).sort((a, b) => a.dia - b.dia || b.v - a.v);
-  const r = {v:r2(Math.max(0, -mn)), m:n, ate, itens, dia:r2(diaConta * dMin), dias:dMin, dMin, curva};
+  const r = {v:r2(Math.max(0, -mn)), m:n, ate, itens, dia:r2(noR && dMin < nd ? 0 : diaConta * dMin), dias:dMin, dMin, curva};
   C.fg.set(m, r); return r;
 }
 const folgaExtra = () => Math.max(0, +S.cfg.folgaExtra || 0);

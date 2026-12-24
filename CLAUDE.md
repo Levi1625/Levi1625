@@ -58,6 +58,10 @@ Controle financeiro da casa. Respostas ao dono sempre em português, curtas e si
     - **o gráfico mostra o mesmo**: a barra é o que fica guardado, verde é o que o mês guardou, tracejado é o que usou do guardado; em cima, Entra, Sai e Usa do guardado/Guarda; **Mês a mês** lista todos os meses;
     - **Dia a dia já contado** (`diaDoMes`): o previsto do mês na conta, na fatura e no vale, por categoria. É o mesmo que já está descontado, só mostrado;
     - ✈️ e 🛍️ embaixo da barra: mês com viagem ou compra planejada.
+  - **De onde vai sair?** (pedido do dono; `faltaMes`, `opcoesCobrir`, ficha `A.cobrir`): nenhum mês e **nenhum dia** pode ficar negativo. Quando falta e o guardado não cobre, o app **pergunta** (Hoje, no fim de "Seu dinheiro até entrar mais"; Mês; Ano; sino). Nunca decide sozinho.
+    - Saídas, cada uma testada com o próprio motor antes de aparecer ("Resolve", "Ainda faltam R$ X", "mas aí falta em …"): gastar menos por dia até o dinheiro entrar; pagar uma conta no dia em que o dinheiro entra (só naquele mês); diminuir o dia a dia (o menor corte que resolve, no mês ou até ele; comida não muda); adiar compra ou reserva para o primeiro mês em que cabe; tirar de uma caixinha; passar no cartão principal (`config.cobrir`). E à mão: mudar uma conta, o planejamento, a viagem, ou contar com um dinheiro a mais. Toda escolha tem **Desfazer**; se ainda faltar, pergunta do resto.
+    - **Ritmo por dia** (`ritmar`, `config.ritmo[mês]`): divide o dia a dia pago na conta sem nenhum dia negativo; gasta menos só até o dia que aperta. O total do mês não muda. Só vale no mês em que a pessoa escolheu; **Quanto dá por dia** aparece no Mês.
+    - O cheque especial combinado em Ajustes não conta como falta: o Mês só oferece **Ver como evitar**.
   - **Viagem: o painel fica no Guia** (Ano › a viagem › Guia; `objResumo`). Mostra:
     - planejado, já saiu e **ainda pode**: no total (a soma do que falta nos itens abertos), por fonte (da conta, do vale, no cartão X) e em cada item;
     - **entrou fora do plano**: receita ligada à viagem (reembolso, devolução). Soma no que ainda pode (`objGasto` = saiu − entrou) e não vira "dinheiro a mais" da casa;

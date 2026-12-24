@@ -1182,6 +1182,41 @@ async function repetidosRitmo(b) {
   ok(await p.evaluate(() => { const T = window.__T; return T.ritmoDia(400, 700, '2026-12') === 15 && T.ritmoDia(100, 700, '2026-12') === null && T.ritmoDia(800, 700, '2026-12') === null; }), 'no ritmo de agora: R$ 400 em 8 dias passa de R$ 700 no dia 15; devagar ou já passou não avisa');
   ok(!erros.length, 'sem erro na página: ' + erros.join(' | ')); await p.close();
 }
+// Nenhum mês e nenhum dia negativo: quando falta e não há de onde tirar, o app pergunta de onde vai sair, e cada saída resolve de verdade
+async function deOndeSai(b) {
+  const novo = async () => { const p = await b.newPage({viewport:{width:390, height:844}}); await p.addInitScript(() => localStorage.setItem('bolso:anim', '0')); await p.clock.setFixedTime(new Date('2026-12-08T10:00:00')); await p.goto(ARQ); await p.waitForTimeout(5500); return p; };
+  const p = await novo(), erros = []; p.on('pageerror', e => erros.push(e.message));
+  ok(await p.evaluate(() => { const T = window.__T, R = T.ritmar([100, 60, -5, 500, 480], 200), dia = R.dia, sd = [100, 60, -5, 500, 480]; let g = 0; const a = dia.map((v, i) => sd[i] - (g += v));
+    const S2 = T.ritmar([300, 300, 300], 90), Z = T.ritmar([50, 40, 30, 900], 300); let z = 0; return a.filter((v, i) => i !== 2).every(v => v > -0.01) && dia[0] === 0 && Math.abs(g - 200) < 0.01 && S2.partes.length === 1 && S2.dia.every(v => v === 30) && Z.dia.every((v, i) => (z += v) <= [50, 40, 30, 900][i] + 0.01) && Math.abs(z - 300) < 0.01; }), 'ritmo por dia: divide igual quando dá; quando aperta, gasta menos até o dinheiro entrar e nenhum dia fica negativo');
+  ok(await p.evaluate(() => !window.__T.primeiraFalta() && !document.querySelector('#cobrirHoje')), 'sem falta, o app não pergunta nada');
+  // aluguel no dia 5 e pouco saldo: a conta não aguenta até o dia 10
+  const cena = async q => { await q.evaluate(async () => { const T = window.__T, fx = async (id, d) => { const {id:_, ...x} = T.S.fixos.find(f => f.id === id); await T.put(T.COLS.fixos, id, {...x, ...d}); };
+    await fx('fx-aluguel', {dia:5, valor:1900}); await fx('rec-sal25', {valor:2300}); await fx('rec-bonus', {valor:200}); await fx('fx-carro', {ajustes:{}});
+    for (const o of T.S.objs.slice()) { const {id, ...x} = o; await T.put(T.COLS.objs, id, {...x, status:'concluido'}); } await T.put(T.COLS.objs, 'geladeira', {nome:'Geladeira', tipo:'compra', alvo:'2027-03', itens:[{id:'g1', cat:'Geladeira', prev:200}], movs:[], status:'ativo'}); await T.saveCfg({saldo:{v:2500, d:'2026-12-01', em:'2026-12-01T10:00:00.000Z'}}); }); await q.waitForTimeout(700); await q.evaluate(() => { location.hash = '#inicio'; window.__T.render(); }); await q.waitForTimeout(500); };
+  await cena(p);
+  const r = await p.evaluate(() => { const T = window.__T, f = T.primeiraFalta(); if (!f) return null; const antes = JSON.stringify([T.S.cfg, T.S.objs, T.S.fixos]), R = T.opcoesCobrir(f.m);
+    return {m:f.m, tipo:f.tipo, dia:f.dia, v:f.v, igual:JSON.stringify([T.S.cfg, T.S.objs, T.S.fixos]) === antes, de_novo:(T.faltaMes(f.m) || {}).v, ops:R.ops.map(o => ({k:o.k, t:o.t, v:o.v, ok:T.comMudanca(o.w, () => { const x = T.faltaMes(f.m), lm = T.linhaMes(f.m); return (!x || x.duro < 1) && Object.values(lm.saldoD).every(v => v > -0.51); })})), botao:!!document.querySelector('#cobrirHoje')}; });
+  ok(r && r.tipo === 'dia' && r.botao, `dia que a conta não aguenta: a Hoje pergunta de onde vai sair (${r && `${r.m}, dia ${r.dia}, ${Math.round(r.v)}`})`);
+  ok(r && r.igual && r.de_novo === r.v, 'testar as saídas não grava nem muda nada');
+  ok(r && ['dia', 'cartao'].every(k => r.ops.some(o => o.k === k && o.v < 1)) && r.ops.filter(o => o.v < 1).every(o => o.ok), `as saídas que dizem "Resolve" resolvem, sem nenhum dia negativo: ${r && r.ops.map(o => `${o.t} (${Math.round(o.v)})`).join(' | ')}`);
+  await p.evaluate(() => document.querySelector('#cobrirHoje').click()); await p.waitForTimeout(900);
+  const i = r ? r.ops.findIndex(o => o.k === 'dia') : 0; await p.click(`.cobop[data-i="${i}"]`); await p.waitForTimeout(1500);
+  ok(await p.evaluate(m => !((window.__T.faltaMes(m) || {}).duro >= 1) && /fecha/.test(document.querySelector('#cobrir-b').innerText), r.m), 'escolher a saída grava e a ficha confirma que o mês fecha');
+  await p.click('[data-a=cobreDesfaz]'); await p.waitForTimeout(1500);
+  ok(await p.evaluate(x => Math.abs((window.__T.faltaMes(x.m) || {}).v - x.v) < 0.05, r), 'Desfazer volta como estava');
+  // gastar menos por dia: num mês em que só o dia a dia estoura antes do dinheiro entrar
+  const rit = await p.evaluate(async () => { const T = window.__T; const poe = async v => { await T.saveCfg({saldo:{v, d:'2026-12-01', em:'2026-12-01T10:00:00.000Z'}}); T.render(); await new Promise(z => setTimeout(z, 400)); }; await poe(2500 + T.faltaMes('2026-12').v - 20); const f = T.faltaMes('2026-12'), R = f && T.opcoesCobrir('2026-12'), o = R && R.ops.find(k => k.k === 'ritmo'); if (!o) return {f:f && f.v, ops:R && R.ops.map(k => k.t)};
+    const fim = T.fluxo()[0].livre; return {f:f.v, v:o.v, sub:o.sub, x:T.comMudanca(o.w, () => ({fim:T.fluxo()[0].livre, neg:Object.values(T.linhaMes('2026-12').saldoD).filter(v => v < -0.51).length, cred:T.linhaMes('2026-12').usoP.cred})), fim}; });
+  ok(rit.x && rit.v < 1 && rit.x.neg === 0 && rit.x.cred < 0.5 && Math.abs(rit.x.fim - rit.fim) < 0.05, `gastar menos por dia até o dinheiro entrar resolve sem mudar o total do mês (${rit.sub || JSON.stringify(rit)})`);
+  // mês que não fecha, sem cartão: compra grande
+  await p.evaluate(async () => { const T = window.__T; await T.put(T.COLS.objs, 'geladeira', {nome:'Geladeira', tipo:'compra', alvo:'2027-03', itens:[{id:'g1', cat:'Geladeira', prev:8000}], movs:[], status:'ativo'}); await T.saveCfg({saldo:{v:4000, d:'2026-12-01', em:'2026-12-01T10:00:00.000Z'}}); }); await p.waitForTimeout(900);
+  const g = await p.evaluate(() => { const T = window.__T, f = T.faltaMes('2027-03'), R = f && T.opcoesCobrir('2027-03'); return {t:f && f.tipo, v:f && f.duro, livre:T.fluxo().find(x => x.m === '2027-03').livre, ops:R && R.ops.map(o => ({k:o.k, t:o.t, v:o.v, nova:o.nova}))}; });
+  ok(g.t === 'mes' && g.livre < -1 && g.v >= -g.livre - 1 && g.ops.some(o => o.k === 'adiar' && !o.nova), `mês que não fecha: oferece adiar a compra para o primeiro mês em que cabe (${JSON.stringify(g.ops)})`);
+  for (const h of ['#contas', '#planos']) { await p.evaluate(x => { const T = window.__T; T.S.anoSel = '2027-03'; T.S.calMes = '2027-03'; T.S.contasAba = 'contas'; location.hash = x; T.render(); }, h); await p.waitForTimeout(600); ok(await p.locator('.faltaM [data-a=cobrir]').count() >= 1, `${h}: o mês que falta tem o botão De onde vai sair?`); }
+  await p.click('.faltaM [data-a=cobrir]'); await p.waitForTimeout(900); await p.fill('form[data-f=cobreEntra] [name=v]', '12000'); await p.click('form[data-f=cobreEntra] button[type=submit]'); await p.waitForTimeout(1500);
+  ok(await p.evaluate(() => !window.__T.faltaMes('2027-03') || window.__T.faltaMes('2027-03').duro < 1), 'dinheiro a mais previsto entra na conta do mês e cobre a falta');
+  ok(!erros.length, 'de onde vai sair: sem erro na página ' + erros.join(' | ')); await p.close();
+}
 async function visualDoBolso(b) {
   const p = await b.newPage({viewport:{width:390, height:844}}); const erros = []; p.on('pageerror', e => erros.push(e.message));
   await p.addInitScript(() => { localStorage.setItem('bolso:anim', '0'); });
@@ -1780,6 +1815,7 @@ async function auditoriaDez(b) {
     secao('Layout novo: topo, próximos pagamentos, desafios, ficha do cartão'); await parte3(b);
     secao('Contas fixas perguntam se já saíram'); await fixoPergunta(b);
     secao('Extrato da semana (Pix não avisa)'); await extratoSemana(b);
+    secao('De onde vai sair'); await deOndeSai(b);
     secao('Visual do bolso'); await visualDoBolso(b);
     secao('Planejamento por categoria'); await planejamento(b);
     secao('Apagar ou mudar lançamento de antes do saldo conferido'); await saldoApagar(b);
