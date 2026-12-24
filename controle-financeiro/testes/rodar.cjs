@@ -1192,6 +1192,30 @@ async function visualDoBolso(b) {
   const contas = await p.evaluate(() => { const T = window.__T, ruins = []; T.fluxo().forEach(x => { const L = T.linhasDoMes(x.m), s = L.slice(0, -1).reduce((a, r) => a + r.v, 0); if (Math.abs(s - x.livre) > 0.05 || Math.abs(L[L.length - 1].v - x.livre) > 0.05 || L.some(r => r.t === 'Outros')) ruins.push(x.m);
     L.forEach(r => { if (r.its && r.its.length && Math.abs(r.its.reduce((a, i) => a + i.v, 0) - r.v) > 1.01) ruins.push(x.m + ' ' + r.t); }); }); return {n:T.fluxo().length, ruins}; });
   ok(contas.n >= 12 && !contas.ruins.length, `a conta de cada mês soma até o fim do mês da projeção, nos ${contas.n} meses ${contas.ruins.join()}`);
+  // Ano: o guardado de cada mês (começo, usa ou guarda, fica), o plano aberto por item e o dia a dia já contado
+  const anoD = await p.evaluate(() => { const T = window.__T, F = T.fluxo(), ruins = [], so = a => a.reduce((s, r) => s + r.v, 0), viu = {plano:0, usa:0, guarda:0, cartao:0};
+    F.forEach((x, i) => { const L = T.linhasDoMes(x.m), g = T.guardadoDoMes(x.m), d = T.diaDoMes(x.m), P = T.partesMes(x, i);
+      if (L.some(r => /Planos e reservas/.test(r.t))) ruins.push(x.m + ' plano sem nome'); if (L.some(r => r.plano)) viu.plano++;
+      if (!g || Math.abs(so(g.rows.slice(0, -1)) - x.livre) > 0.05 || (i && Math.abs(g.g0 - F[i - 1].livre) > 0.05) || Math.abs(x.cx + x.contaFim - x.livre) > 0.05) ruins.push(x.m + ' guardado');
+      if (g && (Math.abs(so(g.mes.slice(0, -1)) - x.sobra) > 0.05 || Math.abs(g.sobra - (x.entra - x.sai - x.cobre)) > 0.05)) ruins.push(x.m + ' mês sozinho'); if (x.sobra < -0.5) viu.usa++; if (x.sobra > 0.5) viu.guarda++;
+      if (d) { const r = t => (d.find(k => k.t === t) || {v:0}).v; if (Math.abs(so(d.slice(0, -1)) - d[d.length - 1].v) > 0.05 || Math.abs(r('Pago na conta') + x.cobre - P.dia) > 0.05) ruins.push(x.m + ' dia a dia');
+        const fat = L.find(k => k.t === 'Faturas'), dc = fat ? -so(fat.its.filter(k => /dia a dia previsto/.test(k.n))) : 0; if (Math.abs(dc - r('Na fatura do cartão')) > 0.05) ruins.push(x.m + ' dia a dia na fatura ' + dc); if (dc > 1) viu.cartao++; }
+      T.planosDoMes(x.m).forEach(y => { const v = -so(L.filter(r => r.plano === y.k)); if (Math.abs(v - y.conta) > 0.05) ruins.push(x.m + ' ' + y.k); }); }); return {ruins, viu}; });
+  ok(!anoD.ruins.length && anoD.viu.plano && anoD.viu.guarda, `Ano: em todo mês o guardado soma (começo ± usa ou guarda = fica), o plano tem linha própria e o dia a dia já está descontado ${anoD.ruins.join()} ${JSON.stringify(anoD.viu)}`);
+  const usaG = await p.evaluate(async () => { const T = window.__T, a = JSON.parse(JSON.stringify(T.S.cfg.orcMes || {})); await T.saveCfg({orcMes:{...a, '2027-06':{Lazer:6000}}}); T.render(); const F = T.fluxo(), i = F.findIndex(x => x.m === '2027-06'), g = T.guardadoDoMes('2027-06');
+    const r = {ant:F[i - 1].livre, cx:F[i].livre, mov:F[i].sobra, t:g.rows.map(y => y.t), v:g.rows.map(y => y.v)}; await T.saveCfg({orcMes:a}); T.render(); return r; });
+  ok(usaG.mov < -100 && usaG.t[1] === 'Usa do guardado' && Math.abs(usaG.ant + usaG.v[1] - usaG.cx) < 0.05, `Ano: mês que gasta mais mostra quanto usa do guardado e quanto fica (${usaG.v.map(Math.round).join(' ')})`);
+  await p.evaluate(() => { location.hash = '#planos'; }); await p.waitForTimeout(500);
+  const comPl = await p.evaluate(() => { const T = window.__T; return (T.fluxo().find(x => T.linhasDoMes(x.m).some(r => r.plano)) || {}).m; });
+  await p.click(`#anoGrafico [data-m="${comPl}"]`); await p.waitForTimeout(400);
+  const telaA = await p.evaluate(() => ({seg:!!document.querySelector('#anoGrafico .gd, #anoGrafico .us'), lin:document.querySelectorAll('#anoMeses button').length, n:window.__T.fluxo().length, g:[...document.querySelectorAll('#anoGuardado .kc [data-k]')].map(e => +e.dataset.k), d:!!document.querySelector('#anoDia'), mk:[...document.querySelectorAll('#anoGrafico .mk')].some(e => e.textContent.trim()), t:document.querySelector('#anoGuardado').innerText}));
+  ok(telaA.g.length > 1 && telaA.g.slice(0, -1).reduce((a, x) => a + x, 0) === telaA.g[telaA.g.length - 1] && telaA.d && telaA.mk && /Fica guardado|Vai faltar/.test(telaA.t) && telaA.seg && telaA.lin === telaA.n, `Ano, ${comPl}: a tela mostra o guardado em linhas que somam (${telaA.g.join(' ')}), o dia a dia e o sinal do plano na barra`);
+  // em todos os meses, na tela: entra − sai = sobra ou usa, e guardado antes + isso = fica guardado (inteiros)
+  const telaT = await p.evaluate(async () => { const T = window.__T, ruins = [], n = e => +e.textContent.replace(/[^\d]/g, ''), k = s => [...document.querySelectorAll(s + ' .kc [data-k]')].map(e => +e.dataset.k);
+    for (const x of T.fluxo()) { T.S.anoSel = x.m; T.render(); const [e, s, u] = [...document.querySelectorAll('#anoTiles .num')].map(n), sg = /Usa/.test(document.querySelector('#anoTiles').innerText) ? -1 : 1, g = k('#anoGuardado'), c = k('#anoConta');
+      if (Math.abs(e - s - sg * u) > 0 || g[1] !== sg * u || g[0] + g[1] !== g[2] || c[c.length - 1] !== sg * u || c.slice(0, -1).reduce((a, v) => a + v, 0) !== c[c.length - 1]) ruins.push(x.m + ' ' + [e, s, u, g, c].join('/')); } return ruins; });
+  ok(!telaT.length, `Ano: em todos os meses os números da tela fecham (entra − sai = usa ou guarda = conta do mês = guardado) ${telaT.join(' ; ')}`);
+  await p.evaluate(() => { location.hash = '#inicio'; }); await p.waitForTimeout(500);
   // cada cartão do bolso mostra a conta dele, e as linhas inteiras na tela fecham com o total
   for (const k of ['cx', 'cc', 'va', 'ct']) { const c = p.locator(`.ctz[data-k=${k}]`); if (!await c.count()) continue; await c.click({position:{x:60, y:12}}); await p.waitForTimeout(250);
     const v = await p.evaluate(() => [...document.querySelectorAll('#bolsoConta .conta-l, #bolsoConta [data-k]')].map(e => +e.dataset.k).filter(x => !isNaN(x)));
