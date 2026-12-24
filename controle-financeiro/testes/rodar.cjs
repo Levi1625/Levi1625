@@ -8,8 +8,8 @@ const R = []; let falhas = 0;
 const ok = (c, t) => { R.push((c ? 'OK   ' : 'ERRO ') + t); if (!c) falhas++; };
 const secao = t => R.push('\n== ' + t);
 
-async function abrir(b, data, espera = 6000) {
-  const p = await b.newPage({viewport:{width:390, height:844}}); const erros = [];
+async function abrir(b, data, espera = 6000, tudoAberto = true) {
+  const p = await b.newPage({viewport:{width:390, height:844}, tudoAberto}); const erros = [];
   p.on('pageerror', e => erros.push(e.message));
   await p.clock.setFixedTime(new Date(data + 'T10:00:00'));
   await p.goto(ARQ); await p.waitForTimeout(espera);   // espera as correções únicas do app rodarem
@@ -137,14 +137,14 @@ async function confirmacao(b) {
   ok(!erros.length, `confirmação: sem erro na página${erros.length ? ' → ' + erros[0] : ''}`); await p.close();
 }
 
-// 3e) Regras do "pode gastar": média (não o projetado), Saúde só farmácia, nunca mais que o dinheiro livre
+// 3e) Regras do "pode gastar": média (não o previsto), Saúde só farmácia, nunca mais que o dinheiro livre
 async function regrasPode(b) {
   const {p, erros} = await abrir(b, '2026-11-22');
   const g = () => p.evaluate(() => { const T = window.__T; T.render(); const x = T.podeGastar(), d = T.diaDiaBase(), f = T.fluxo();
     return {total:x.total, livre:x.livre, somaFalta:d.lista.reduce((t, c) => t + c.falta, 0), resto:d.resto, projMedia:d.lista.every(c => c.mudou || Math.abs(c.proj - c.media) < 0.6), lazer:(d.lista.find(c => c.c === 'Lazer') || {}).media, dez:f[1].livre, orc:Object.keys(T.S.cfg.orc || {})}; });
   const a = await g();
   ok(!a.orc.some(c => ['Lazer', 'Compras', 'Bares e saídas', 'Transporte', 'Saúde', 'Outros'].includes(c)) && a.orc.includes('Mercado'), `valores antigos do dia a dia voltaram para a média; comida continua (${a.orc.join(', ')})`);
-  ok(a.projMedia, 'sem valor mudado, o projetado de cada categoria é a média');
+  ok(a.projMedia, 'sem valor mudado, o previsto de cada categoria é a média');
   ok(Math.abs(a.somaFalta - a.resto) < 1 && Math.abs(a.total - a.resto) < 0.6, `a soma do que falta em cada categoria é o pode gastar (${Math.round(a.somaFalta)} × ${Math.round(a.total)})`);
   await p.evaluate(v => { const S = window.__T.S; return S.db.doc('config/geral').set({...S.cfg, orcMes:{...(S.cfg.orcMes || {}), '2026-11':{Lazer:v + 500}}}); }, a.lazer); await p.waitForTimeout(300);
   const d = await g();
@@ -152,7 +152,7 @@ async function regrasPode(b) {
   ok(Math.abs(a.dez - d.dez - 500) < 0.6, `e o dinheiro no fim de dezembro diminui R$ 500 (${Math.round(a.dez)} → ${Math.round(d.dez)})`);
   await p.evaluate(() => { const S = window.__T.S; return S.db.doc('config/geral').set({...S.cfg, orcMes:{...(S.cfg.orcMes || {}), '2027-03':{Lazer:2000}}}); }); await p.waitForTimeout(300);
   const e = await g();
-  ok(Math.abs(e.total - d.total) < 0.6, `mudar o projetado de março não muda o pode gastar de hoje (${Math.round(d.total)} → ${Math.round(e.total)})`);
+  ok(Math.abs(e.total - d.total) < 0.6, `mudar o previsto de março não muda o pode gastar de hoje (${Math.round(d.total)} → ${Math.round(e.total)})`);
   await p.evaluate(async () => { await window.__T.criarLanc({tipo:'despesa', valor:30, desc:'Drogaria', cat:'Saúde', data:window.__T.hoje(), meio:'pix', nparc:1}); }); await p.waitForTimeout(300);
   const f = await g();
   ok(Math.abs(f.total - e.total + 30) < 0.6, `farmácia desconta (${Math.round(e.total)} → ${Math.round(f.total)})`);
@@ -165,7 +165,7 @@ async function regrasPode(b) {
 }
 
 // 3f) Tela Hoje clara (pedido do dono + análise do Cursor): pode gastar é sempre o número grande; por dia = total ÷ dias contando hoje;
-// a lista soma o total; quem passou vem primeiro; uma regra só (proporcional) para passar do projetado e para "Terminei";
+// a lista soma o total; quem passou vem primeiro; uma regra só (proporcional) para passar do previsto e para "Terminei";
 // comida aparece (também com o vale vazio); um aviso só; próximo aperto no topo; Como calculei cabe no celular.
 async function hojeClara(b) {
   const {p, erros} = await abrir(b, '2026-11-22'); await ir(p, '#inicio');
@@ -190,18 +190,18 @@ async function hojeClara(b) {
   const lz = a.DD.lista.find(x => x.c === 'Lazer');
   if (!(lz.passou > 0.5)) { await gasta({valor:Math.round(lz.falta + 50), desc:'Show', cat:'Lazer'}); await p.waitForTimeout(250); a = await le(); }
   const ks = a.DD.lista.filter(x => x.era > 0.5).map(x => x.falta / x.era);
-  ok(a.dd[0].t === 'Lazer' && /passou R\$\s*[\d.]+ do projetado/.test(a.dd[0].s), `quem passou do projetado vem primeiro (${a.dd[0].t}: ${a.dd[0].s.slice(0, 40)})`);
+  ok(a.dd[0].t === 'Lazer' && /passou R\$\s*[\d.]+ do previsto/.test(a.dd[0].s), `quem passou do previsto vem primeiro (${a.dd[0].t}: ${a.dd[0].s.slice(0, 40)})`);
   ok(ks.length > 1 && ks.every(k => Math.abs(k - ks[0]) < 0.01), `o excesso sai das outras proporcional ao que faltava em cada uma (${ks.map(k => k.toFixed(3)).join(' ')})`);
   ok(a.dd.slice(1).some(x => /era R\$\s*[\d.]+; R\$\s*[\d.]+ cobri(ram|u) Lazer/.test(x.s)), 'a linha mostra "era R$ X; R$ Y cobriram Lazer"');
   ok(a.dd.slice(1).every(x => { const m = x.s.match(/era R\$\s*([\d.]+); R\$\s*([\d.]+) cobri/); return !m || +m[1].replace(/\./g, '') - +m[2].replace(/\./g, '') === x.v; }), '"era" menos "cobriram" fecha com o valor da linha');
   ok(soma(a.dd) === Math.round(a.total), `depois de passar, a lista ainda soma o pode gastar (${soma(a.dd)} × ${Math.round(a.total)})`);
-  ok(a.DD.lista.every(x => Math.abs(a.aj.lim[x.c] - (x.gasto + x.falta)) < 0.02), 'a conta do mês (ajusteMes) usa o mesmo projetado do pode gastar');
+  ok(a.DD.lista.every(x => Math.abs(a.aj.lim[x.c] - (x.gasto + x.falta)) < 0.02), 'a conta do mês (ajusteMes) usa o mesmo previsto do pode gastar');
   const al = (await p.evaluate(() => window.__T.alertasMes(window.__T.ymNow()).map(x => x.h).join(' | '))).replace(/<[^>]+>/g, '');
-  ok(/Lazer passou R\$\s*[\d.,]+ do projetado/.test(al) && /proporcional ao que faltava/.test(al) && !/igualmente| cada \(/.test(al), 'o aviso diz "passou do projetado" e que saiu das outras proporcional');
-  ok(a.nAv === Math.min(1, a.av.length) && a.mais === (a.av.length > 1) && !/Meta do mês/.test(a.main) && !a.av.some(x => /passou .* do projetado/.test(x.h)), `no máximo um aviso no topo (${a.nAv} de ${a.av.length}); o estouro fica na lista, com o botão`);
+  ok(/Lazer passou R\$\s*[\d.,]+ do previsto/.test(al) && /proporcional ao que faltava/.test(al) && !/igualmente| cada \(/.test(al), 'o aviso diz "passou do previsto" e que saiu das outras proporcional');
+  ok(a.nAv === Math.min(1, a.av.length) && a.mais === (a.av.length > 1) && !/Meta do mês/.test(a.main) && !a.av.some(x => /passou .* do previsto/.test(x.h)), `no máximo um aviso no topo (${a.nAv} de ${a.av.length}); o estouro fica na lista, com o botão`);
   ok(a.rows.filter(r => / passou R\$/.test(r.s)).every(r => r.manter) && a.rows.some(r => r.manter), 'quem passou tem o botão "manter este valor só neste mês"');
   const conf = await p.evaluate(async () => { const T = window.__T; window.__AI = {acao:'lancar', itens:[{data:T.hoje(), meio:'pix', tipo:'despesa', valor:20, desc:'Cinema', cat:'Lazer'}]}; const r = await T.lancarTexto('cinema 20 pix'); return T.resHTML(r).replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' '); });
-  ok(/passou R\$\s*[\d.,]+ do projetado do mês\. Saiu das outras categorias, proporcional/.test(conf) && !/igualmente/.test(conf), 'a confirmação do lançamento usa a mesma regra proporcional');
+  ok(/passou R\$\s*[\d.,]+ do previsto do mês\. Saiu das outras categorias, proporcional/.test(conf) && !/igualmente/.test(conf), 'a confirmação do lançamento usa a mesma regra proporcional');
   // "Terminei este gasto": o que sobrou vai para as outras, o total não muda
   a = await le(); const fe = a.DD.lista.filter(x => x.c !== 'Lazer' && x.falta > 0.5).sort((x, y) => y.falta - x.falta)[0];
   await cfg({orcFech:{[await p.evaluate(() => window.__T.ymNow())]:[fe.c]}}); await p.waitForTimeout(250);
@@ -262,8 +262,8 @@ async function contasPlanos(b) {
   await p.evaluate(() => { window.__T.S.contasAba = 'gastos'; window.__T.render(); }); await p.waitForTimeout(300);
   { const g = await lerMes(); c.cort = g.cort; c.larg = Math.max(c.larg, g.larg); }
   await p.evaluate(() => { window.__T.S.contasAba = 'contas'; window.__T.render(); }); await p.waitForTimeout(300);
-  ok(/A receber R\$\s*3\.000/.test(c.top) && /Ainda cai no vale, só para comida\s*R\$\s*1\.800/.test(c.nao), `"A receber" mostra só o que cai na conta; o vale vem à parte (${c.top.slice(-110)})`);
-  ok(/A pagar/.test(c.top) && /Fecha com/.test(c.top) && c.larg <= 1, 'o resumo do Mês fica no topo e nada passa da largura do celular');
+  ok(/Ainda vai entrar\s*\d*\s*\+ R\$\s*3\.000/.test(c.nao) && /Ainda cai no vale, só para comida\s*R\$\s*1\.800/.test(c.nao), `"Ainda vai entrar" mostra só o que cai na conta; o vale vem à parte (${c.nao.slice(0, 110)})`);
+  ok(!/R\$/.test(c.top) && /Fica no fim do mês/.test(c.nao) && c.larg <= 1, 'Mês: a conta do mês aparece uma vez só (sem repetir no topo) e nada passa da largura do celular');
   const dia = c.cort.filter(x => x.g === 'dia'), com = c.cort.filter(x => x.g === 'com'), soma = dia.reduce((t, x) => t + x.v, 0);
   ok(/Contas que faltam/.test(c.nao) && /Aluguel|Financiamento|Energia|Academia/.test(c.nao), `Mês › a conta do mês lista o que o salário já deve`);
   ok(soma === c.pode && c.cort.every(x => /já foi R\$\s*[\d.]+ · previsto R\$\s*[\d.]+/.test(x.s)), `Mês › "Dá para cortar": o dia a dia soma o pode gastar e cada linha mostra já foi × previsto (${soma} × ${c.pode})`);
@@ -274,18 +274,20 @@ async function contasPlanos(b) {
   const pl = await p.evaluate(() => { const main = document.querySelector('main'), T = window.__T; return {txt:main.innerText, larg:document.documentElement.scrollWidth - innerWidth, min:document.querySelectorAll('.anoz .min').length, txtB:[...document.querySelectorAll('.anoz .num')].map(e => e.textContent).join(' '), vals:T.fluxo().map((x, i) => { const t = (document.querySelectorAll('.anoz .num')[i] || {}).textContent || 'x', v = +t.replace('−', '-').replace('k', '').replace(',', '.') * (/k/.test(t) ? 1000 : 1); return Math.abs(v - x.livre) <= (/k/.test(t) ? (/,/.test(t) ? 51 : 501) : 1); }),
     planos:[...document.querySelectorAll('.plano')].map(e => ({t:e.innerText.replace(/\s+/g, ' '), barras:e.querySelectorAll('.pbar span').length})), prev:T.S.objs.filter(o => o.status !== 'concluido').map(o => (o.itens || []).reduce((t, i) => t + (+i.prev || 0), 0))}; });
   ok(pl.vals.length >= 12 && pl.vals.every(Boolean) && pl.larg <= 1 && pl.min === 1, `Ano: cada barra com o valor do fim do mês, o mais justo marcado, sem estourar a tela (${pl.txtB})`);
-  ok(pl.planos.length > 0 && pl.planos.every(x => { const v = ['já pago', 'guardado', 'falta'].map(k => +((x.t.match(new RegExp(k + ' R\\$\\s*([\\d.]+)')) || [])[1] || 'NaN').replace(/\./g, '')), tot = +((x.t.match(/· R\$\s*([\d.]+)/) || [])[1] || 'NaN').replace(/\./g, ''); return x.barras === 2 && v.every(n => !isNaN(n)) && v[0] + v[1] + v[2] === tot; }), `cada plano numa barra só: já pago + guardado + falta = total (${pl.planos.map(x => x.t.slice(0, 60)).join(' | ')})`);
+  ok(pl.planos.length > 0 && pl.planos.every(x => { const v = ['já pago', 'guardado', 'falta'].map(k => +((x.t.match(new RegExp(k + ' R\\$\\s*([\\d.]+)')) || [])[1] || 'NaN').replace(/\./g, '')), tot = +((x.t.match(/ de R\$\s*([\d.]+)/) || [])[1] || 'NaN').replace(/\./g, ''); return x.barras === 2 && v.every(n => !isNaN(n)) && v[0] + v[1] + v[2] === tot; }), `cada plano numa barra só: já pago + guardado + falta = total (${pl.planos.map(x => x.t.slice(0, 60)).join(' | ')})`);
   ok(!erros.length, `Contas e Planos: sem erro na página${erros.length ? ' → ' + erros[0] : ''}`); await p.close();
 }
 
 // 3h) Segurança no aparelho: a senha de 4 números é oferecida uma vez no app instalado; depois de 5 erros, espera
 // (e recarregar não zera); "Esqueci a senha" só funciona com internet (sem internet a trava continua).
 async function seguranca(b) {
+  // por http, como no celular: em file:// o Chromium às vezes perde o localStorage inteiro ao recarregar, antes de o app abrir
+  const html = require('fs').readFileSync(ARQ.replace('file://', '')), srv = require('http').createServer((q, r) => { r.setHeader('content-type', 'text/html; charset=utf-8'); r.end(html); }); await new Promise(ok => srv.listen(0, '127.0.0.1', ok)); const URL_ = `http://127.0.0.1:${srv.address().port}/`;
   const p = await b.newPage({viewport:{width:390, height:844}}), erros = []; p.on('pageerror', e => erros.push(e.message));
   await p.clock.setFixedTime(new Date('2026-11-22T10:00:00'));
   await p.addInitScript(() => { window.__sairChamado = []; window.__semNet = true; window.__casa = {papel:() => 'dono', email:() => 'dono@teste.com', dono:() => 'dono@teste.com', whats:() => ({}), casas:() => [],
     sair:async o => { window.__sairChamado.push(o || {}); if (window.__semNet) throw new Error('sem internet'); return true; }}; });
-  await p.goto(ARQ); await p.waitForTimeout(2500);
+  await p.goto(URL_); await p.waitForTimeout(2500);
   const tem = s => p.evaluate(s => !!document.querySelector(s), s), dig = async t => { for (const c of t) { await p.click(`#pinlock [data-pin="${c}"]`); await p.waitForTimeout(40); } };
   ok(await tem('#pinOferta'), 'no app instalado, a senha de 4 números é oferecida na tela Hoje');
   await p.click('#pinOferta [data-a="pinNao"]'); await p.waitForTimeout(300); await p.reload(); await p.waitForTimeout(2500);
@@ -313,7 +315,7 @@ async function seguranca(b) {
   await p.evaluate(() => { window.__semNet = false; }); await p.click('#pinlock [data-pin="esqueci"]'); await p.waitForTimeout(400);
   const ch = await p.evaluate(() => window.__sairChamado);
   ok(ch.length === 2 && (ch[1].tirar || []).includes('bolso:pin'), '"Esqueci a senha" com internet sai da conta e tira a senha do aparelho');
-  ok(!erros.length, `segurança: sem erro na página${erros.length ? ' → ' + erros[0] : ''}`); await p.close();
+  ok(!erros.length, `segurança: sem erro na página${erros.length ? ' → ' + erros[0] : ''}`); await p.close(); srv.closeAllConnections(); srv.close();
 }
 
 // 3i) Celular: todo campo de texto com letra de 16 px (o iPhone não dá zoom ao tocar); no Lançar, a caixa de escrever fica embaixo
@@ -446,7 +448,7 @@ async function auditoria2(b) {
     const u1 = T.difCfg({Mercado:1600, Lazer:100}, {Mercado:1600, Lazer:300, Compras:50}, ['orc']), u2 = T.difCfg({a:1, b:2}, {a:1}, ['orc']), u3 = T.difCfg({'2026-12':{Lazer:1}}, {'2026-12':{Lazer:2}, '2027-01':{Lazer:0}}, ['orcMes']);
     await T.saveCfg({orc:{...(S.cfg.orc || {}), Lazer:321}}); return {u1, u2, u3, log:window.__opsLog, lazer:(S.cfg.orc || {}).Lazer, merc:(S.cfg.orc || {}).Mercado}; });
   ok(JSON.stringify(d.u1) === JSON.stringify([{p:['orc', 'Lazer'], v:300}, {p:['orc', 'Compras'], v:50}]) && JSON.stringify(d.u2) === JSON.stringify([{p:['orc', 'b'], del:true}]) && JSON.stringify(d.u3) === JSON.stringify([{p:['orcMes', '2026-12', 'Lazer'], v:2}, {p:['orcMes', '2027-01'], v:{Lazer:0}}]), 'a diferença de um ajuste vira mudanças por caminho (mudar, tirar, mês novo)');
-  ok(d.log.length === 1 && JSON.stringify(d.log[0]) === JSON.stringify([{p:['orc', 'Lazer'], v:321}]) && d.lazer === 321 && d.merc > 0, `mudar o projetado de Lazer manda só "orc › Lazer" (${JSON.stringify(d.log)})`);
+  ok(d.log.length === 1 && JSON.stringify(d.log[0]) === JSON.stringify([{p:['orc', 'Lazer'], v:321}]) && d.lazer === 321 && d.merc > 0, `mudar o previsto de Lazer manda só "orc › Lazer" (${JSON.stringify(d.log)})`);
   ok(!erros.length && !f.erros.length, `auditoria: sem erro na página${[...erros, ...f.erros][0] ? ' → ' + [...erros, ...f.erros][0] : ''}`); await f.p.close();
   // quem só vê não baixa o backup
   const v = await b.newPage({viewport:{width:390, height:844}}); const ev = []; v.on('pageerror', e => ev.push(e.message));
@@ -468,7 +470,7 @@ async function telasNovas(b) {
   await p.evaluate(() => document.querySelector('[data-a="menu"]').click()); await p.waitForTimeout(300);
   ok(await p.evaluate(() => ![...document.querySelectorAll('.mgrid a')].some(a => a.getAttribute('href') === '#ajuda') && !!document.querySelector('#sheet a[href="#ajustes"]')), 'Ajuda fica só na barra de baixo (não repete no menu ☰); ajustes ficam no menu');
   await p.evaluate(() => { const x = document.querySelector('[data-a="closeSheet"], .sh-x'); if (x) x.click(); }); await p.waitForTimeout(200);
-  // "manter este valor só neste mês": o estouro vira o projetado do mês, sem tirar das outras
+  // "manter este valor só neste mês": o estouro vira o previsto do mês, sem tirar das outras
   const a0 = await p.evaluate(() => { const T = window.__T; T.render(); return {total:T.podeGastar().total, lz:T.diaDiaBase().lista.find(x => x.c === 'Lazer')}; });
   await p.click('[data-a="projManter"][data-c="Lazer"]'); await p.waitForTimeout(500);
   const a1 = await p.evaluate(() => { const T = window.__T; T.render(); return {total:T.podeGastar().total, lz:T.diaDiaBase().lista.find(x => x.c === 'Lazer'), om:(T.S.cfg.orcMes || {})['2026-11']}; });
@@ -793,7 +795,7 @@ async function linhasViagem(b) {
     await T.lancarTexto('almoço 45 praia no vale'); await new Promise(r => setTimeout(r, 400)); const x = T.S.lanc.find(y => y.desc === 'Almoço' && y.objId === 'obj-praia'); return x ? x.objItem : null; });
   ok(l === 'p1', `almoço no vale cai na linha "parte do vale", não no complemento do Pix (${l})`);
   await p.evaluate(() => { const b = document.createElement('button'); b.dataset.a = 'objGuia'; b.dataset.id = 'obj-praia'; document.body.appendChild(b); b.click(); b.remove(); }); await p.waitForTimeout(300);
-  await p.click('#sheet .gi-toca[data-i="p1"]'); await p.waitForTimeout(300);
+  await p.click('#sheet .gi-toca[data-i="p1"] b'); await p.waitForTimeout(300);
   const f = await p.evaluate(() => document.querySelector('#sheet').innerText.replace(/\s+/g, ' '));
   ok(/Já saiu R\$\s*45/.test(f) && /Ainda pode R\$\s*555/.test(f) && /Almoço/.test(f), `tocar na linha mostra o que saiu nela e quanto ainda pode (${f.slice(0, 120)})`);
   await p.selectOption('#sheet select[data-mv]', 'p2'); await p.waitForTimeout(600);
@@ -991,7 +993,7 @@ async function cartaoPrincipal(b) {
   ok(!erros.length, `cartão principal: sem erro na página${erros.length ? ' → ' + erros[0] : ''}`); await p.close();
 }
 
-// 9) Mudar o projetado na hora: tocar no item em Hoje, mudar o valor, usar a média, zerar o cartão sem categoria
+// 9) Mudar o previsto na hora: tocar no item em Hoje, mudar o valor, usar a média, zerar o cartão sem categoria
 async function projManual(b) {
   const {p, erros} = await abrir(b, '2026-11-22');
   await p.evaluate(async () => { const T = window.__T;
@@ -1002,10 +1004,10 @@ async function projManual(b) {
     return {total:x.total, lazer:it('Lazer').proj, lazerMedia:it('Lazer').media, csd:it('Cartão (sem detalhe)').proj, csdFut, orc:T.S.cfg.orc || {}}; });
   const a = await g(), novoV = Math.round(a.lazerMedia + 300);
   await ir(p, '#inicio'); await p.locator('.li[data-a="prevCat"][data-c="Lazer"]').first().click(); await p.waitForTimeout(300);
-  ok(await p.locator('#sheet form[data-f="proj"]').count() === 1, 'tocar no item em Hoje abre a ficha para mudar o projetado');
+  ok(await p.locator('#sheet form[data-f="proj"]').count() === 1, 'tocar no item em Hoje abre a ficha para mudar o previsto');
   await p.fill('#sheet form[data-f="proj"] input[name="v"]', String(novoV)); await p.click('#sheet form[data-f="proj"] button[type="submit"]'); await p.waitForTimeout(400);
   const d = await g();
-  ok(Math.abs(d.lazer - novoV) < 0.6 && Math.abs(d.total - a.total - (novoV - a.lazerMedia)) < 1, `Lazer projetado ${Math.round(a.lazerMedia)} → ${Math.round(d.lazer)}: o pode gastar sobe junto (${Math.round(a.total)} → ${Math.round(d.total)})`);
+  ok(Math.abs(d.lazer - novoV) < 0.6 && Math.abs(d.total - a.total - (novoV - a.lazerMedia)) < 1, `Lazer previsto ${Math.round(a.lazerMedia)} → ${Math.round(d.lazer)}: o pode gastar sobe junto (${Math.round(a.total)} → ${Math.round(d.total)})`);
   ok(/Pode gastar: R\$/.test(await p.evaluate(() => document.body.innerText)), 'a mensagem mostra o efeito no pode gastar');
   await p.click('#sheet [data-a="projMedia"]'); await p.waitForTimeout(400);
   const e = await g();
@@ -1018,12 +1020,12 @@ async function projManual(b) {
   const e2 = await g();
   await p.click('#sheet [data-a="projZerar"]'); await p.waitForTimeout(400);
   const f = await g(), csdHoje = await p.evaluate(() => { const x = window.__T.diaDiaBase().lista.find(y => y.c === 'Cartão (sem detalhe)'); return {proj:x.proj, falta:x.falta, passou:x.passou}; });
-  ok(Math.abs(csdHoje.proj - 100) < 0.6 && csdHoje.falta < 0.5 && csdHoje.passou < 0.5, `zerar não vira "passou do projetado": este mês fica no que já foi gasto (${Math.round(csdHoje.proj)}), sem estourar`);
+  ok(Math.abs(csdHoje.proj - 100) < 0.6 && csdHoje.falta < 0.5 && csdHoje.passou < 0.5, `zerar não vira "passou do previsto": este mês fica no que já foi gasto (${Math.round(csdHoje.proj)}), sem estourar`);
   ok(f.csdFut < 0.5 && a.csdFut > 0.5 && f.total < e2.total, `zerar o cartão sem categoria tira a projeção dos próximos meses (jan: ${Math.round(a.csdFut)} → ${Math.round(f.csdFut)}) e o que faltava neste mês (pode gastar ${Math.round(e2.total)} → ${Math.round(f.total)})`);
-  ok(!erros.length, `projetado manual: sem erro na página${erros.length ? ' → ' + erros[0] : ''}`); await p.close();
+  ok(!erros.length, `previsto manual: sem erro na página${erros.length ? ' → ' + erros[0] : ''}`); await p.close();
 }
 
-// 10) Mudar pelo texto (chat): projetado, contas fixas e o último lançamento, com Desfazer; gasto comum continua gasto
+// 10) Mudar pelo texto (chat): previsto, contas fixas e o último lançamento, com Desfazer; gasto comum continua gasto
 async function mudarTexto(b) {
   const {p, erros} = await abrir(b, '2026-11-22');
   const run = f => p.evaluate(async f => { const T = window.__T, S = T.S; S.chat = S.chat || []; await T.enviarChat(f); await new Promise(r => setTimeout(r, 600)); const d = document.createElement('div'); d.innerHTML = S.chat[S.chat.length - 1].h; return d.innerText.replace(/\s+/g, ' '); }, f);
@@ -1031,7 +1033,7 @@ async function mudarTexto(b) {
     return {orc:S.cfg.orc || {}, orcMes:S.cfg.orcMes || {}, sal:[T.valorFixo(f('rec-sal25'), '2026-12'), T.valorFixo(f('rec-sal25'), '2027-01')], net:[T.valorFixo(f('fx-internet'), '2026-12'), T.valorFixo(f('fx-internet'), '2027-01')], acadJan:(f('fx-academia').ajustes || {})['2027-01'], n:S.lanc.length}; });
   const a = await est();
   let r = await run('lazer 300 por mês'), e = await est();
-  ok(e.orc.Lazer === 300 && e.n === a.n && /Pode gastar/.test(r), `"lazer 300 por mês" muda o projetado (não vira gasto) e mostra o efeito`);
+  ok(e.orc.Lazer === 300 && e.n === a.n && /Pode gastar/.test(r), `"lazer 300 por mês" muda o previsto (não vira gasto) e mostra o efeito`);
   r = await run('compras 400 só em dezembro'); e = await est();
   ok((e.orcMes['2026-12'] || {}).Compras === 400 && !('Compras' in e.orc), '"compras 400 só em dezembro" muda só dezembro');
   r = await run('volta lazer para a média'); e = await est();
@@ -1060,7 +1062,7 @@ async function mudarTexto(b) {
   await p.evaluate(() => { window.__T.S.sample = {json:async () => ({acao:'projetado', cat:'Lazer', valor:250, zerar:false, media:false, mes:null, aPartir:false})}; });
   r = await run('deixa o lazer mais em conta, uns duzentos e cinquenta'); e = await est();
   await p.evaluate(() => { window.__T.S.sample = null; });
-  ok(e.orc.Lazer === 250, `pela IA: "deixa o lazer mais em conta…" vira projetado de Lazer R$ 250`);
+  ok(e.orc.Lazer === 250, `pela IA: "deixa o lazer mais em conta…" vira previsto de Lazer R$ 250`);
   ok(!erros.length, `mudar pelo texto: sem erro na página${erros.length ? ' → ' + erros[0] : ''}`); await p.close();
 }
 
@@ -1247,7 +1249,7 @@ async function quandoCadaItem(b) {
   ok(f0.L.find(y => y.i === 'p').m === '2027-03' && f0.L.find(y => y.i === 'h').d.join() === '2027-06-17', '"comprar em março" sai em março e "pagar na chegada" no primeiro dia');
   const abre = (a, i) => p.evaluate(([a, i]) => { const b = document.createElement('button'); b.dataset.a = a; b.dataset.o = 'obj-serra'; b.dataset.id = 'obj-serra'; if (i) b.dataset.i = i; document.body.appendChild(b); b.click(); b.remove(); }, [a, i]);
   await abre('objGuia'); await p.waitForTimeout(500);
-  const som = await p.evaluate(() => { const n = e => +e.innerText.replace(/[^\d]/g, ''), g = [...document.querySelectorAll('#vgQuando .vgq-g')]; return g.every(x => [...x.querySelectorAll('.ri .num')].reduce((a, e) => a + n(e), 0) === n(x.querySelector('.row .num'))) && g.reduce((a, x) => a + n(x.querySelector('.row .num')), 0) === n(document.querySelector('#vgQuando > .row .num')); });
+  const som = await p.evaluate(() => { const n = e => +e.innerText.replace(/[^\d]/g, ''), g = [...document.querySelectorAll('#vgQuando .vgq-g')]; return g.every(x => [...x.querySelectorAll('.ri .num')].reduce((a, e) => a + n(e), 0) === n(x.querySelector('.row .num'))) && g.reduce((a, x) => a + n(x.querySelector('.row .num')), 0) === n(document.querySelector('#vgQuando .dob-d > .row .num')); });
   ok(som && /Falta marcar o dia/.test(await p.innerText('#vgQuando')), 'Guia: cada mês soma as linhas dele e o total soma os meses');
   // dois dias, com o valor de cada um
   await p.click('#vgQuando [data-a=diaItem][data-i=r]'); await p.waitForTimeout(500); await p.click('[data-a=diaMais]');
@@ -1403,13 +1405,52 @@ async function animacoes(b) {
   await p.evaluate(() => window.__T.A.animToggle()); await p.waitForTimeout(200);
   ok(!erros.length, 'sem erro na página: ' + erros.join(' | ')); await p.close();
 }
+// O padrão de quem usa: o principal aberto, o resto fechado com o valor ao lado; o que a pessoa abre fica aberto; nada some nem muda de valor
+async function telasLimpas(b) {
+  const {p, erros} = await abrir(b, '2026-12-08', 6000, false);
+  const v = q => p.evaluate(q => { const e = document.querySelector(q); return !!e && e.checkVisibility(); }, q);
+  await ir(p, '#inicio');
+  const hj = await p.evaluate(() => { const T = window.__T, vis = e => e.checkVisibility(), li = [...document.querySelectorAll('#faltaGastar .li')], n = e => +(e.querySelector('.am') || {textContent:''}).textContent.replace(/\D/g, ''), t = document.querySelector('main').innerText;
+    return {zero:li.filter(vis).filter(e => n(e) === 0 && !/passou/.test(e.innerText)).length, soma:li.filter(e => /do salário/.test(e.textContent)).reduce((s, e) => s + n(e), 0), pode:Math.round(T.podeGastar().total), prox:document.querySelectorAll('#proximos .pp').length, baixo:!!document.querySelector('#mesBaixo'), repete:/sobrou dos meses anteriores cobre/.test(t), pj:/projetad/i.test(t), pal:t.split(/\s+/).length}; });
+  ok(hj.zero === 0 && !hj.baixo && !hj.repete && hj.prox <= 3, `Hoje: sem linhas de R$ 0, sem repetir o que está no Ano e no bolso, 3 próximos pagamentos (${hj.pal} palavras)`);
+  ok(hj.soma === hj.pode, `Hoje: mesmo com partes fechadas, a lista continua somando o pode gastar (${hj.soma} × ${hj.pode})`);
+  await ir(p, '#contas');
+  ok(await v('#contaMes .kc') && !(await v('#comprometido .kc')) && await v('#comprometido h2'), 'Mês: a conta do mês fica aberta; Já sai comprometido fica só no título');
+  await p.click('#comprometido > .sec2-h h2'); await p.waitForTimeout(200);
+  ok(await v('#comprometido .kc'), 'tocar no título abre a parte');
+  await ir(p, '#inicio'); await ir(p, '#contas');
+  ok(await v('#comprometido .kc') && !(await v('#entradasMes > :not(.sec2-h)')), 'o que a pessoa abriu continua aberto ao voltar, e o resto continua fechado');
+  await p.click('#comprometido > .sec2-h h2'); await p.waitForTimeout(200); await p.evaluate(() => window.__T.render()); await p.waitForTimeout(300);
+  ok(!(await v('#comprometido .kc')), 'tocar de novo fecha');
+  await ir(p, '#planos');
+  const an = await p.evaluate(() => { const n = e => Math.round(+((e || {textContent:''}).textContent.replace(/[^\d]/g, ''))), g = document.querySelector('#anoGuardado'), k = g && [...g.querySelectorAll('.kc [data-k]')].map(e => +e.dataset.k).pop(); return {fora:g && !g.querySelector('.kc').checkVisibility(), v:n(g && g.querySelector('.dob-v')), k:Math.abs(Math.round(k)), conta:document.querySelector('#anoConta .kc').checkVisibility(), obj:[...document.querySelectorAll('.plano')].every(e => e.querySelector('.pbar').checkVisibility() && !e.querySelector('.pleg').checkVisibility())}; });
+  ok(an.conta && an.fora && an.v === an.k, `Ano: "tirando tudo" aberto; O guardado fechado mostra o mesmo valor da conta de dentro (${an.v} × ${an.k})`);
+  ok(an.obj, 'Ano: cada objetivo numa barra e uma linha; o resto em Ver mais');
+  // Guia: itens abertos com o essencial; terminados, agenda e "de onde sai" no toque; abrir um detalhe não abre a linha
+  const gd = await p.evaluate(async () => { const T = window.__T, o = T.S.objs.find(x => (x.itens || []).length > 1), its = o.itens.map((it, i) => i ? it : {...it, fechado:true}); o.itens = its; T.A.objGuia({dataset:{id:o.id}}); await new Promise(r => setTimeout(r, 500));
+    const g = document.querySelector('#sheet .gitens'), ab = [...g.children].filter(e => e.classList.contains('gi')), fim = g.querySelector('[data-dob=vgFim]'), s = ab[0].querySelector('summary'); s.click(); await new Promise(r => setTimeout(r, 200));
+    return {ab:ab.length, n:its.filter(i => !i.fechado).length, fim:!!fim && !fim.open && fim.querySelectorAll('.gi').length === its.length - ab.length, abriu:s.parentElement.open, mesma:!!document.querySelector('#sheet .gitens'), orig:!document.querySelector('#vgOrig .kc') || !document.querySelector('#vgOrig .kc').checkVisibility()}; });
+  ok(gd.ab === gd.n && gd.fim && gd.orig, `Guia: ${gd.ab} itens abertos à vista; os terminados e o "de onde sai" ficam no toque`);
+  ok(gd.abriu && gd.mesma, 'Guia: "Quando e de onde sai" abre ali mesmo, sem abrir a linha');
+  await p.evaluate(() => window.__T.closeSheet());
+  for (const h of ['#inicio', '#contas', '#planos']) for (const w of [360, 390]) { await p.setViewportSize({width:w, height:800}); await ir(p, h); const l = await p.evaluate(() => document.documentElement.scrollWidth - innerWidth); if (l > 1) ok(false, `${h} passa da largura em ${w}px (${l})`); }
+  // tema escuro: o cartão da viagem é claro, então botões e links dele têm que continuar legíveis (contraste de 4,5 ou mais)
+  await p.emulateMedia({colorScheme:'dark'}); await ir(p, '#inicio');
+  const cts = await p.evaluate(() => { const d = document.createElement('section'); if (!document.querySelector('#viagemHoje')) { d.className = 'vgz'; d.id = 'viagemHoje'; d.innerHTML = '<div><button class="lnk small">Encerrar</button><button class="btn sm pri">Guia</button><button class="btn sm">Lançar gasto</button></div>'; document.querySelector('#main .vh2').appendChild(d); }
+    const rgb = c => (c.match(/[\d.]+/g) || []).map(Number), lum = c => { const [r, g, b] = c.map(v => { v /= 255; return v <= .03928 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4; }); return .2126 * r + .7152 * g + .0722 * b; };
+    const fundo = e => { for (; e; e = e.parentElement) { const c = rgb(getComputedStyle(e).backgroundColor); if (c.length === 3 || c[3] > .9) return c; } return [255, 255, 255]; };
+    return [...document.querySelectorAll('#viagemHoje .btn, #viagemHoje .lnk')].map(e => { const a = lum(rgb(getComputedStyle(e).color)), b = lum(fundo(e)); return +((Math.max(a, b) + .05) / (Math.min(a, b) + .05)).toFixed(1); }); });
+  ok(cts.length >= 2 && cts.every(x => x >= 4.5), `cartão da viagem legível no tema escuro (contraste ${cts.join(', ')})`);
+  ok(!erros.length, `Telas limpas: sem erro na página${erros.length ? ' → ' + erros[0] : ''}`); await p.close();
+}
 async function destaques(b) {
   const p = await b.newPage({viewport:{width:390, height:844}}); const erros = []; p.on('pageerror', e => erros.push(e.message));
   await p.clock.setFixedTime(new Date('2026-12-08T10:00:00')); await p.goto(ARQ); await p.waitForTimeout(6000);
+  await p.evaluate(() => { location.hash = '#planos'; }); await p.waitForTimeout(700);
   const pm = await p.evaluate(() => { const T = window.__T, n = e => +e.textContent.replace(/\D/g, ''); return [...document.querySelectorAll('#mesBaixo button.mbx')].map(b => { const m = b.dataset.m, f = T.fluxo().find(x => x.m === m), lm = T.linhaMes(m), [mn, fim] = [...b.querySelectorAll('.num')].map(n);
     let v = Infinity, d0 = 0; for (let d = lm.d1 || 1; d <= lm.nd; d++) { const x = lm.saldoD[d]; if (x != null && x < v) { v = x; d0 = d; } }
     return {m, t:b.querySelector('small').textContent, ok:Math.abs(fim - Math.round(f.livre)) <= 1 && Math.abs(mn - Math.max(0, v)) <= 1 && b.textContent.includes('dia ' + d0) && (v < 0.5) === /conta zera/.test(b.textContent)}; }); });
-  ok(pm.length === 6 && pm.every(x => x.ok), 'Hoje: em cada mês, o dia mais baixo da conta e com quanto termina, os mesmos números das telas Mês e Ano (' + pm.map(x => x.m.slice(5) + ' ' + x.t).join('; ') + ')');
+  ok(pm.length === 6 && pm.every(x => x.ok), 'Ano › Quando a conta aperta: em cada mês, o dia mais baixo da conta e com quanto termina, os mesmos números das telas Mês e Ano (' + pm.map(x => x.m.slice(5) + ' ' + x.t).join('; ') + ')');
   ok(await p.evaluate(() => (document.querySelector('#mesBaixo').innerText.match(/▼ [a-z]{3}/g) || []).length <= 1), 'o mês mais justo vem marcado');
   await p.click('#mesBaixo button.mbx >> nth=1'); await p.waitForTimeout(600);
   ok(await p.evaluate(() => location.hash === '#contas' && window.__T.S.calMes === '2027-01' && /Janeiro/i.test(document.querySelector('#main').innerText)), 'tocar num mês abre o Mês dele');
@@ -1456,7 +1497,7 @@ async function telasNovas(b) {
   const ord0 = await p.evaluate(() => [...document.querySelectorAll('#main .vh2 > section')].map(e => e.id || (e.querySelector('h2') || {}).textContent));
   await p.click('[data-a=organizar]'); await p.waitForTimeout(300);
   await p.evaluate(() => { const b = [...document.querySelectorAll('.org-i')].find(x => /Próximos pagamentos/.test(x.innerText)); b.querySelector('[data-d="-1"]').click(); }); await p.waitForTimeout(300);
-  await p.evaluate(() => { const b = [...document.querySelectorAll('.org-i')].find(x => /Quando a conta aperta/.test(x.innerText)); [...b.querySelectorAll('button')].find(x => /Esconder/.test(x.textContent)).click(); }); await p.waitForTimeout(300);
+  await p.evaluate(() => { const b = [...document.querySelectorAll('.org-i')].find(x => /Seu dinheiro até/.test(x.innerText)); [...b.querySelectorAll('button')].find(x => /Esconder/.test(x.textContent)).click(); }); await p.waitForTimeout(300);
   { const box = async t => p.evaluate(t => { const r = [...document.querySelectorAll('.org-i')].find(x => x.innerText.includes(t)); const b = r.querySelector('.org-h').getBoundingClientRect(); return [b.x + b.width / 2, b.y + b.height / 2]; }, t);
     const [x0, y0] = await box('Fazer hoje'), [, y1] = await box('Chegou pela notificação');
     await p.mouse.move(x0, y0); await p.mouse.down(); await p.mouse.move(x0, y1 + 25, {steps:6}); await p.mouse.up(); await p.waitForTimeout(300);
@@ -1464,7 +1505,7 @@ async function telasNovas(b) {
     ok(ord.indexOf('h:fazer hoje') > ord.indexOf('capPergunta'), 'Organizar: arrastar pelo ⠿ muda a ordem (' + ord.join(', ') + ')'); }
   await p.evaluate(() => { window.__T.closeSheet && window.__T.closeSheet(); location.hash = '#contas'; }); await p.waitForTimeout(500); await p.evaluate(() => { location.hash = '#inicio'; }); await p.waitForTimeout(700);
   const ord1 = await p.evaluate(() => [...document.querySelectorAll('#main .vh2 > section')].filter(e => !e.hidden).map(e => e.id || (e.querySelector('h2') || {}).textContent));
-  ok(ord1.indexOf('proximos') >= 0 && !ord1.includes('mesBaixo') && ord0.includes('mesBaixo'), 'Organizar: a ordem e o que foi escondido continuam depois de trocar de tela (' + ord1.join(', ') + ')');
+  ok(ord1.indexOf('proximos') >= 0 && !ord1.includes('ateEntrar') && ord0.includes('ateEntrar'), 'Organizar: a ordem e o que foi escondido continuam depois de trocar de tela (' + ord1.join(', ') + ')');
   // resumo do mês em imagem
   const img = await p.evaluate(() => { const cv = window.__T.resumoCanvas('2026-11'); return [cv.width, cv.height, cv.toDataURL().length]; });
   ok(img[0] === 1080 && img[1] === 1350 && img[2] > 20000, 'Mês: resumo do mês vira imagem para mandar no WhatsApp');
@@ -1558,7 +1599,7 @@ async function planejamento(b) {
     const dia = PP.cats.filter(c => (PP.proj[c] || 0) > 0.5), com = CM.lista;
     return {ok:dia.every(c => Math.abs(v(c) - Math.round(PP.proj[c])) <= 1) && com.every(x => Math.abs(v(x.c) - Math.round(x.base)) <= 1), n:dia.length + com.length,
       tot:document.querySelector('#pl-tot').textContent, soma:Math.round(T.S && (dia.reduce((a, c) => a + PP.proj[c], 0) + com.reduce((a, x) => a + x.base, 0))), hist:!!document.querySelector('.pl-h'), media:document.body.innerText.includes('média')}; });
-  ok(d.ok && d.n >= 4 && d.hist && d.media, `Planejamento já vem preenchido com o projetado de cada categoria (média ou o valor de vocês), com a média e os últimos meses (${d.n} categorias, total ${d.tot})`);
+  ok(d.ok && d.n >= 4 && d.hist && d.media, `Planejamento já vem preenchido com o previsto de cada categoria (média ou o valor de vocês), com a média e os últimos meses (${d.n} categorias, total ${d.tot})`);
   const a0 = await p.evaluate(() => window.__T.podeGastar().total);
   const c = await p.evaluate(() => window.__T.projPool('2026-11').cats.find(c => window.__T.projPool('2026-11').proj[c] > 50));
   await p.click(`[data-a=plPasso][data-c="${c}"][data-d="10"]`); await p.waitForTimeout(200);
@@ -1900,6 +1941,8 @@ async function auditoriaDez(b) {
 }
 (async () => {
   const b = await chromium.launch();
+  // os testes leem os números de todas as partes, então abrem todas; o padrão (partes fechadas) tem a seção "Telas limpas"
+  const nova = b.newPage.bind(b); b.newPage = async ({tudoAberto = true, ...o} = {}) => { const p = await nova(o); if (tudoAberto) await p.addInitScript(() => localStorage.setItem('bolso:dob', '["todas"]')); return p; };
   try {
     secao('As contas batem'); for (const d of ['2026-11-22', '2026-11-26', '2026-12-31', '2027-02-28']) await contasBatem(b, d);
     secao('Cada gasto mexe no número certo'); await gastos(b);
@@ -1932,7 +1975,7 @@ async function auditoriaDez(b) {
     secao('Mudar valor no mês seguinte'); await mudarMes(b);
     secao('Folga calculada e média em todos os meses'); await folgaMedia(b);
     secao('Crédito previsto só no cartão principal'); await cartaoPrincipal(b);
-    secao('Mudar o projetado na hora'); await projManual(b);
+    secao('Mudar o previsto na hora'); await projManual(b);
     secao('Mudar pelo texto (chat)'); await mudarTexto(b);
     secao('Lançamentos do mês'); await lancMes(b);
     secao('Lançar sozinho pelas notificações'); await capturaBanco(b);
@@ -1961,6 +2004,7 @@ async function auditoriaDez(b) {
     secao('Auditoria de dezembro: fatura adiantada, viagem no cartão, parcelas, em dobro'); await auditoriaDez(b);
     secao('Mais de um controle no mesmo e-mail'); await controles(b);
     secao('Controle de cliente e aviso de mês apertado'); await controleCliente(b);
+    secao('Telas limpas: cada informação num lugar só, o detalhe no toque'); await telasLimpas(b);
     secao('Telas'); await telas(b);
   } catch (e) { ok(false, 'o teste quebrou: ' + e.message); }
   await b.close();
