@@ -1182,6 +1182,41 @@ async function repetidosRitmo(b) {
   ok(await p.evaluate(() => { const T = window.__T; return T.ritmoDia(400, 700, '2026-12') === 15 && T.ritmoDia(100, 700, '2026-12') === null && T.ritmoDia(800, 700, '2026-12') === null; }), 'no ritmo de agora: R$ 400 em 8 dias passa de R$ 700 no dia 15; devagar ou já passou não avisa');
   ok(!erros.length, 'sem erro na página: ' + erros.join(' | ')); await p.close();
 }
+// De onde sai cada item do plano: a mesma conta em Hoje, Guia, Mês, Ano, vale e lembrete; rateio por linha; vale que falta passa para a conta
+async function origemDosItens(b) {
+  const {p, erros} = await abrir(b, '2026-12-10');
+  await p.evaluate(async () => { const T = window.__T, c = T.S.cartoes[0].id; await T.put(T.COLS.objs, 'obj-serra', {nome:'Férias na serra (05/12 a 04/01)', tipo:'viagem', alvo:'2026-12', status:'ativo', movs:[], passos:[], itens:[
+      {id:'c', cat:'Comida', prev:1000, meio:'va', quando:'todo dia'}, {id:'g', cat:'Gasolina', prev:600}, {id:'h', cat:'Hotel', prev:900, meio:'cc:' + c, quando:'20/12'}, {id:'t', cat:'Trilha', prev:200, quando:'02/01'}]});
+    await T.saveCfg({saldoVA:{v:5000, d:T.hoje(), em:new Date().toISOString()}}); }); await p.waitForTimeout(700);
+  const conf = () => p.evaluate(() => { const T = window.__T, o = T.S.objs.find(x => x.id === 'obj-serra'), G = T.origemPlano(o), s = fn => G.filter(fn).reduce((a, g) => a + g.v, 0), dif = [];
+    T.fluxo().slice(0, 4).forEach(({m}) => { const x = T.planosDoMes(m).find(y => y.o && y.o.id === o.id) || {}, c = s(g => g.f === '' && g.m === m), v = s(g => g.f === 'vale' && g.m === m), k = s(g => /^cc:/.test(g.f) && g.m === m); if (Math.abs(c - (x.conta || 0)) > 0.02 || Math.abs(v - (x.vale || 0)) > 0.02 || Math.abs(k - (x.cred || 0)) > 0.02) dif.push([m, c, x.conta, v, x.vale, k, x.cred].join(' ')); });
+    const om = T.origemMes(), R = T.objResumo(o), vv = T.valeViagem(o); return {dif, tot:s(() => 1), resta:T.objRestante(o), fontes:Object.values(R.porFonte).reduce((a, v) => a + v, 0), mes:om.slice(0, -1).reduce((a, r) => a + r.v, 0) - om[om.length - 1].v, item:id => 0, c:G.filter(g => g.iid === 'c').reduce((a, g) => { a[g.f || 'conta'] = (a[g.f || 'conta'] || 0) + g.v; return a; }, {}), auto:s(g => g.auto), falta:vv ? vv.falta : 0, fim:T.fluxo().slice(0, 3).map(x => x.livre)}; });
+  const okk = r => !r.dif.length && Math.abs(r.tot - r.resta) < 0.05 && Math.abs(r.fontes - r.resta) < 0.05 && Math.abs(r.mes) < 0.05;
+  const r0 = await conf(); ok(okk(r0) && !r0.auto, `de onde sai: a soma das fontes é o ainda previsto, e cada mês bate com o Mês e o Ano (${JSON.stringify(r0.dif)})`);
+  await ir(p, '#inicio'); await p.waitForTimeout(500);
+  const hj = await p.evaluate(() => { const T = window.__T, o = T.S.objs.find(x => x.id === 'obj-serra'), n = e => +e.innerText.replace(/[^\d]/g, ''), box = document.querySelector('.plF[data-o=obj-serra]'); box.querySelectorAll('details').forEach(d => { d.open = true; });
+    const linhas = [...box.querySelectorAll('.li .am')].reduce((a, e) => a + n(e), 0), dez = T.origemPlano(o).filter(g => g.mc === '2026-12').reduce((a, g) => a + g.v, 0); return {linhas, dez:Math.round(dez), t:box.innerText, og:document.querySelector('#origMes').innerText, vh:document.querySelector('#vhOrig').innerText}; });
+  ok(hj.linhas === hj.dez && /sai do vale/.test(hj.t) && /da conta|do salário/.test(hj.t) && /fatura/.test(hj.t) && !/Trilha/.test(hj.t) && /Trilha|jan\/27/.test(hj.vh), `Hoje: cada item da viagem que sai em dezembro na lista, com a fonte, e as linhas somam (${hj.linhas} = ${hj.dez})`);
+  ok(await p.evaluate(() => { const n = (sel, t) => [...document.querySelectorAll(sel + ' .kc > *')].filter(e => e.innerText.includes(t)).map(e => Math.abs(+e.querySelector('.num').dataset.k)); const v = n('#viagemHoje', 'Ainda previsto'); return v.length >= 1 && new Set(v).size === 1; }), 'o "Ainda previsto" é o mesmo número nos dois quadros da viagem');
+  // rateio na tela: Comida 1.000 → 600 do vale e o resto da conta
+  await p.evaluate(() => { const b = document.createElement('button'); b.dataset.a = 'rateio'; b.dataset.o = 'obj-serra'; b.dataset.i = 'c'; document.body.appendChild(b); b.click(); b.remove(); }); await p.waitForTimeout(500);
+  const tot = await p.evaluate(() => +document.querySelector('form[data-f=rateio] [name=tot]').value);
+  await p.fill('form[data-f=rateio] [data-rt="va"]', String(tot * 0.6).replace('.', ',')); await p.fill('form[data-f=rateio] [data-rt=""]', String(tot * 0.4).replace('.', ','));
+  ok(/fecha com o previsto/.test(await p.innerText('#rtSoma')), 'rateio: a ficha soma na hora e diz se fecha com o previsto');
+  await p.click('form[data-f=rateio] button[type=submit]'); await p.waitForTimeout(900);
+  const r1 = await conf(); ok(okk(r1) && Math.abs(r1.c.vale - tot * 0.6) < 0.05 && Math.abs(r1.c.conta - tot * 0.4) < 0.05 && Math.abs(r0.fim[0] + r0.fim[1] - r1.fim[0] - r1.fim[1]) > 1, `rateio vale + conta muda Hoje, Mês e Ano juntos (vale ${Math.round(r1.c.vale)}, conta ${Math.round(r1.c.conta)})`);
+  // gasto na conta desconta da parte da conta, a do vale fica
+  await p.evaluate(async () => { const T = window.__T; await T.criarLanc({tipo:'despesa', valor:100, desc:'Jantar', cat:'Viagens', data:T.hoje(), meio:'pix', nparc:1, objId:'obj-serra', objItem:'c'}); T.render(); }); await p.waitForTimeout(700);
+  const r2 = await conf(); ok(okk(r2) && Math.abs(r2.c.conta / r2.c.vale - (tot * 0.4 - 100) / (tot * 0.6)) < 0.001, `gasto na conta desconta só da parte da conta (${Math.round(r2.c.conta)} e ${Math.round(r2.c.vale)})`);
+  // vale curto: o que ele não cobre sai da conta na projeção; ou vai para o cartão, se a pessoa quiser
+  await p.evaluate(async () => { const T = window.__T, v = T.S.objs.find(x => x.id === 'obj-serra'), {id, ...x} = v; await T.put(T.COLS.objs, id, {...x, itens:x.itens.map(i => { const n = {...i}; delete n.rateio; return n; })}); await T.saveCfg({saldoVA:{v:50, d:T.hoje(), em:new Date().toISOString()}}); T.render(); }); await p.waitForTimeout(800);
+  const r3 = await conf(); ok(okk(r3) && r3.falta > 1 && Math.abs(r3.auto - r3.falta) < 0.05 && r3.c.conta > 1, `vale que não alcança a data: ${Math.round(r3.falta)} passam para a conta em todas as telas`);
+  await p.evaluate(() => { const b = document.createElement('button'); b.dataset.a = 'objGuia'; b.dataset.id = 'obj-serra'; document.body.appendChild(b); b.click(); b.remove(); }); await p.waitForTimeout(500);
+  ok(await p.locator('#vgOrig').count() === 1 && await p.locator('.gi-orig').count() >= 4 && /o vale não cobre/.test(await p.innerText('.gitens')), 'Guia: cada linha diz quanto sai de cada lugar e em que mês');
+  await p.click('#vgReco [data-a=faltaVale]'); await p.waitForTimeout(900);
+  const r4 = await conf(); ok(okk(r4) && !(r4.c.conta > 0.05) && Math.abs(r4.auto - r4.falta) < 0.05, 'o que o vale não cobre vai para o cartão quando a pessoa escolhe');
+  ok(!erros.length, 'de onde sai cada item: sem erro na página ' + erros.join(' | ')); await p.close();
+}
 // Nenhum mês e nenhum dia negativo: quando falta e não há de onde tirar, o app pergunta de onde vai sair, e cada saída resolve de verdade
 async function deOndeSai(b) {
   const novo = async () => { const p = await b.newPage({viewport:{width:390, height:844}}); await p.addInitScript(() => localStorage.setItem('bolso:anim', '0')); await p.clock.setFixedTime(new Date('2026-12-08T10:00:00')); await p.goto(ARQ); await p.waitForTimeout(5500); return p; };
@@ -1816,6 +1851,7 @@ async function auditoriaDez(b) {
     secao('Contas fixas perguntam se já saíram'); await fixoPergunta(b);
     secao('Extrato da semana (Pix não avisa)'); await extratoSemana(b);
     secao('De onde vai sair'); await deOndeSai(b);
+    secao('De onde sai cada item do plano'); await origemDosItens(b);
     secao('Visual do bolso'); await visualDoBolso(b);
     secao('Planejamento por categoria'); await planejamento(b);
     secao('Apagar ou mudar lançamento de antes do saldo conferido'); await saldoApagar(b);
