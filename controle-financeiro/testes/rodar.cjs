@@ -85,7 +85,7 @@ async function agendado(b) {
   ok(Math.abs(d.pode - a.pode) < 0.6, `o "pode gastar" de hoje não muda (${Math.round(a.pode)} → ${Math.round(d.pode)})`);
   ok(Math.abs(d.nov - a.nov + 300) < 0.6 && Math.abs(d.jan - a.jan + 2800) < 0.6, `cada um entra no mês da data (nov ${Math.round(d.nov - a.nov)}, jan acumulado ${Math.round(d.jan - a.jan)})`);
   ok(Math.abs(d.fimJan - d.contaFimJan) < 2, 'Contas de janeiro fecha igual à projeção');
-  await ir(p, '#contas'); ok(/28 NOV[\s\S]{0,200}Conserto do portão[\s\S]{0,40}agendado/i.test(await texto(p)), 'Contas de novembro: conserto no dia 28, "agendado"');
+  await ir(p, '#contas'); ok(await p.evaluate(() => [...document.querySelectorAll('#listaMes .ln[data-dia="28"]')].some(e => /Conserto do portão[\s\S]*agendado/i.test(e.innerText))), 'Contas de novembro: conserto no dia 28, "agendado"');
   await ir(p, '#inicio'); { const t = await p.evaluate(() => (document.querySelector('#proximos') || {}).innerText || ''); ok(/Entra/.test(t) && /A pagar/.test(t), 'Hoje › Próximos pagamentos mostra o que entra e o que há para pagar (o calendário inteiro fica em Mês)'); }
   await p.clock.setFixedTime(new Date('2027-01-31T10:00:00')); const z = await p.evaluate(() => { window.__T.render(); return window.__T.saldoHoje(); });
   ok(Math.abs(d.conta - z - 2800) < 0.6, `quando a data chega, sai da conta (${Math.round(d.conta - z)})`);
@@ -249,14 +249,14 @@ async function hojeClara(b) {
 }
 
 // 3g) Contas e Planos claros (análise do Cursor): resumo que cabe no celular, falta receber separado em conta e vale,
-// dia a dia sem impostos (outros à parte), a hipótese do "conta ≈", gráfico de Planos em reais e cada plano numa barra só
+// dia a dia sem impostos (outros à parte), a hipótese do "fica", gráfico de Planos em reais e cada plano numa barra só
 async function contasPlanos(b) {
   const {p, erros} = await abrir(b, '2026-11-22');
   // imposto que aparece todo mês na média (ex.: IPVA parcelado): não pode entrar no "Previsto no dia a dia"
   await p.evaluate(async () => { const T = window.__T; for (const m of ['2026-07', '2026-08', '2026-09', '2026-10']) await T.criarLanc({tipo:'despesa', valor:60, desc:'IPVA parcela', cat:'Impostos & taxas', data:m + '-10', meio:'pix', nparc:1}); });
   await p.waitForTimeout(300); await ir(p, '#contas');
   const lerMes = () => p.evaluate(() => { const T = window.__T, txt = document.querySelector('main').textContent, top = document.querySelector('.topo').innerText.replace(/\s+/g, ' '), nao = (document.querySelector('#contaMes') || {textContent:''}).textContent.replace(/\s+/g, ' '), g = T.podeGastar();
-    const cort = [...document.querySelectorAll('#cortar .li')].map(e => ({g:e.dataset.g, t:e.querySelector('.t1').textContent, s:e.querySelector('.t2').textContent, v:+e.querySelector('.am').textContent.replace(/\D/g, '')}));
+    const cort = [...document.querySelectorAll('#cortar .ln')].map(e => ({g:e.dataset.g, t:e.querySelector('.lt>b').textContent, s:e.querySelector('.lt>small').textContent, passou:/passou/.test(e.querySelector('.lv').textContent), v:/passou/.test(e.querySelector('.lv').textContent) ? 0 : +e.querySelector('.lv .num').textContent.replace(/\D/g, '')}));
     const main = document.querySelector('main'); const R = {txt, top, cort, nao, h2:(document.querySelector('#cortar h2') || {}).textContent || '', pode:Math.round(g.total), com:Math.round(g.CM.falta), larg:document.documentElement.scrollWidth - innerWidth}; return R; });
   const c = await lerMes();
   await p.evaluate(() => { window.__T.S.contasAba = 'gastos'; window.__T.render(); }); await p.waitForTimeout(300);
@@ -266,10 +266,10 @@ async function contasPlanos(b) {
   ok(!/R\$/.test(c.top) && /Fica no fim do mês/.test(c.nao) && c.larg <= 1, 'Mês: a conta do mês aparece uma vez só (sem repetir no topo) e nada passa da largura do celular');
   const dia = c.cort.filter(x => x.g === 'dia'), com = c.cort.filter(x => x.g === 'com'), soma = dia.reduce((t, x) => t + x.v, 0);
   ok(/Contas que faltam/.test(c.nao) && /Aluguel|Financiamento|Energia|Academia/.test(c.nao), `Mês › a conta do mês lista o que o salário já deve`);
-  ok(soma === c.pode && c.cort.every(x => /já foi R\$\s*[\d.]+ · previsto R\$\s*[\d.]+/.test(x.s)), `Mês › "Dá para cortar": o dia a dia soma o pode gastar e cada linha mostra já foi × previsto (${soma} × ${c.pode})`);
+  ok(dia.length > 0 && soma === c.pode && c.cort.every(x => /já foi R\$\s*[\d.]+ · previsto R\$\s*[\d.]+/.test(x.s)), `Mês › "Dá para cortar": o dia a dia soma o pode gastar e cada linha mostra já foi × previsto (${soma} × ${c.pode})`);
   ok(!c.cort.some(x => /Impostos/.test(x.t)) && /Impostos/.test(c.nao), 'imposto da média fica na conta do mês, fora do dia a dia que dá para cortar');
   ok(com.length > 0 && com.reduce((t, x) => t + x.v, 0) === c.com, 'a comida está em "Dá para cortar", com a sua etiqueta');
-  ok(/O "conta ≈" de cada dia vale se o dia a dia que falta sair aos poucos/.test(c.txt), 'Mês diz a hipótese dos saldos de cada dia');
+  ok(/O "fica" de cada dia vale se o dia a dia que falta sair aos poucos/.test(c.txt), 'Mês diz a hipótese dos saldos de cada dia');
   await ir(p, '#planos');
   const pl = await p.evaluate(() => { const main = document.querySelector('main'), T = window.__T; return {txt:main.innerText, larg:document.documentElement.scrollWidth - innerWidth, min:document.querySelectorAll('.anoz .min').length, txtB:[...document.querySelectorAll('.anoz .num')].map(e => e.textContent).join(' '), vals:T.fluxo().map((x, i) => { const t = (document.querySelectorAll('.anoz .num')[i] || {}).textContent || 'x', v = +t.replace('−', '-').replace('k', '').replace(',', '.') * (/k/.test(t) ? 1000 : 1); return Math.abs(v - x.livre) <= (/k/.test(t) ? (/,/.test(t) ? 51 : 501) : 1); }),
     planos:[...document.querySelectorAll('.plano')].map(e => ({t:e.innerText.replace(/\s+/g, ' '), barras:e.querySelectorAll('.pbar span').length})), prev:T.S.objs.filter(o => o.status !== 'concluido').map(o => (o.itens || []).reduce((t, i) => t + (+i.prev || 0), 0))}; });
@@ -519,12 +519,12 @@ async function auditoria3(b) {
   ok(/Férias[\s\S]*R\$\s*2\.000[\s\S]*O que jan\/27 precisa/.test(dez) && !/não usar o cartão/.test(dez), `Mês de dez/26: o dinheiro a mais e para onde vai (${dez.replace(/\s+/g, ' ').slice(0, 150)}…)`);
   await p.click('[data-a="calMes"][data-d="-1"]'); await p.waitForTimeout(300);
   // Mês: não dá para cortar = o que falta pagar; o já pago fica recolhido; atalho para o mês seguinte
-  const nao = await p.evaluate(() => { const c = document.getElementById('contaMes').textContent.replace(/\s+/g, ' '), j = document.getElementById('jaPago'); return {c, j:j ? j.textContent.replace(/\s+/g, ' ') : '', rec:!!(j && j.querySelector('details:not([open])'))}; });
-  ok(/Contas que faltam/.test(nao.c) && /Já pago em novembro\s*R\$\s*[\d.]+/.test(nao.j) && /Ver as \d+ contas/.test(nao.j) && nao.rec, 'a conta do mês mostra o que falta pagar; o já pago fica recolhido à parte');
+  const nao = await p.evaluate(() => { const c = document.getElementById('contaMes').textContent.replace(/\s+/g, ' '), j = document.getElementById('jaPago'); return {c, j:j ? j.textContent.replace(/\s+/g, ' ') : '', n:j ? j.querySelectorAll('.ri').length : 0, soma:!!j && Math.abs([...j.querySelectorAll('.ri .num')].reduce((t, e) => t + +e.textContent.replace(/\D/g, ''), 0) - +(/Já pago\s*R\$\s*([\d.]+)/.exec(j.textContent.replace(/\s+/g, ' ')) || [0, '0'])[1].replace(/\./g, '')) <= j.querySelectorAll('.ri').length}; });
+  ok(/Contas que faltam/.test(nao.c) && /Já pago\s*R\$\s*[\d.]+/.test(nao.j) && nao.n > 0 && nao.soma, 'a conta do mês mostra o que falta pagar; o já pago fica à parte e soma as contas dele');
   await p.evaluate(() => { window.__T.S.contasAba = 'gastos'; window.__T.render(); }); await p.waitForTimeout(200);
   // Mês: dá para cortar = o que passou do previsto; cada linha com o previsto (a média só se existir)
-  const cor = await p.evaluate(() => { const s = document.getElementById('cortar'); return {h:s.querySelector('.sec2-h').innerText, linhas:[...s.querySelectorAll('.li .t2')].map(e => e.innerText)}; });
-  ok(/R\$\s*[\d.]+\s*acima do previsto/.test(cor.h) && cor.linhas.every(t => /previsto R\$\s*[\d.]+/.test(t)) && !cor.linhas.some(t => /média R\$\s*0\b/.test(t)), `Dá para cortar: o número é o que passou do previsto e nenhuma linha usa média zero (${cor.h.replace(/\s+/g, ' ')})`);
+  const cor = await p.evaluate(() => { const s = document.getElementById('cortar'); return {h:s.querySelector('.gdc').innerText, linhas:[...s.querySelectorAll('.ln .lt>small')].map(e => e.innerText)}; });
+  ok(/R\$\s*[\d.]+\s*acima do previsto/.test(cor.h) && cor.linhas.length > 0 && cor.linhas.every(t => /previsto R\$\s*[\d.]+/.test(t)) && !cor.linhas.some(t => /média R\$\s*0\b/.test(t)), `Dá para cortar: o número é o que passou do previsto e nenhuma linha usa média zero (${cor.h.replace(/\s+/g, ' ')})`);
   // Ano: a frase do mês mais justo não aponta meses que já têm destino
   await ir(p, '#planos'); const fr = await p.evaluate(() => (document.getElementById('anoSegura') || {}).innerText || '');
   ok(!/ guarda(m)? o que /.test(fr) && /mês mais justo/.test(fr), 'Ano: a frase do mês mais justo não diz que outros meses o seguram');
@@ -624,14 +624,14 @@ async function viagemControle(b) {
     await T.criarLanc({tipo:'despesa', valor:600, desc:'Passeio de barco', cat:'Viagens', data:d, meio:'pix', nparc:1, objId:'obj-viagem', objItem:'v2'}); });
   await p.waitForTimeout(400);
   await p.evaluate(() => { const b = document.createElement('button'); b.dataset.a = 'objGuia'; b.dataset.id = 'obj-viagem'; document.body.appendChild(b); b.click(); b.remove(); }); await p.waitForTimeout(300);
-  await p.click('#sheet [data-a="fecharItem"][data-i="v2"]'); await p.waitForTimeout(700);
+  await p.click('#sheet .gi-toca[data-i="v2"]'); await p.waitForTimeout(300); await p.click('#sheet [data-a="fecharItem"][data-i="v2"]'); await p.waitForTimeout(700);
   const v = await p.evaluate(() => { const T = window.__T, o = T.S.objs.find(x => x.id === 'obj-viagem'), R = T.objResumo(o), TT = R.TT;
     return {prev:R.prev, saiu:R.saiu, entrou:R.entrou, pode:R.pode, h:Math.round(TT.v1.teto - TT.v1.gasto), p2:TT.v2.sobrou, menos:R.menos.length, sem:R.semItem.length, falta:T.objFalta(o), extra:T.extrasMes('2026-11').map(x => x.desc).join(),
-      painel:(document.querySelector('#sheet .vg') || {}).innerText || '', item:[...document.querySelectorAll('#sheet .gi')].map(x => x.innerText.replace(/\s+/g, ' '))[0] || ''}; });
+      painel:(document.querySelector('#sheet .sh-body') || {}).innerText || '', item:(document.querySelector('#sheet .gi-toca[data-i="v1"]') || {innerText:''}).innerText.replace(/\s+/g, ' ')}; });
   ok(v.prev === 2700 && v.saiu === 1800 && v.entrou === 350 && v.pode === 1250 && v.h === 1250 && v.p2 === 300 && Math.abs(v.falta - 1250) < 0.6,
     `viagem: planejado 2.700, já saiu 1.800, entrou 350 fora do plano, ainda pode ${v.pode} (hospedagem ${v.h}: recebeu a sobra do passeio, o reembolso e pagou o lanche sem item); falta ${Math.round(v.falta)}`);
   const pn = v.painel.replace(/\s+/g, ' ');
-  ok(/Planejado R\$\s*2\.700/.test(pn) && /Já saiu R\$\s*1\.800/.test(pn) && /Ainda pode R\$\s*1\.250/.test(pn) && /Entrou fora do plano \(Reembolso do passeio\)[^+]*\+ R\$\s*350/.test(pn) && /Ficou a menos \(Passeios\)[\s\S]*R\$\s*300/.test(pn) && /sem item \(Lanche\)[\s\S]*R\$\s*200/.test(pn) && /ainda pode R\$\s*1\.250/.test(v.item),
+  ok(/Planejado R\$\s*2\.700/.test(pn) && /Já saiu −? ?R\$\s*1\.800/.test(pn) && /Ainda pode R\$\s*1\.250/.test(pn) && /Entrou fora do plano \(Reembolso do passeio\)[^+]*\+ R\$\s*350/.test(pn) && /Ficou a menos \(Passeios\)[\s\S]*R\$\s*300/.test(pn) && /sem item \(Lanche\)[\s\S]*R\$\s*200/.test(pn) && /R\$\s*1\.250 ainda pode/.test(v.item),
     `o Guia mostra o painel da viagem (${pn.slice(0, 150)}…)`);
   ok(!/Reembolso/.test(v.extra), 'o reembolso da viagem fica na viagem: não vira "dinheiro a mais" da casa');
   // escrever: reembolso que cita a viagem fica ligado a ela; "recebi as férias" (o pagamento) não vira dinheiro da viagem "Férias…"
@@ -695,8 +695,9 @@ async function viagemPrevisao(b) {
   const hz = (await p.evaluate(() => document.getElementById('viagemHoje').innerText)).replace(/\s+/g, ' ');
   ok(/Plano R\$\s*2\.400 Já saiu − R\$\s*2\.030 Ainda previsto 6 − R\$\s*1\.830 Vai passar do plano − R\$\s*1\.460/.test(hz) && /1 linha já passou da data/.test(hz), `Hoje: plano − já saiu − ainda previsto, em linhas que somam (${hz.slice(0, 130)})`);
   const guia = () => p.evaluate(() => { const b = document.createElement('button'); b.dataset.a = 'objGuia'; b.dataset.id = 'ob-pv'; document.body.appendChild(b); b.click(); b.remove(); });
+  await p.evaluate(() => { const b = document.createElement('button'); b.dataset.a = 'itemLancs'; b.dataset.o = 'ob-pv'; const o = window.__T.S.objs.find(x => x.id === 'ob-pv'), PV = window.__T.prevItens(o); b.dataset.i = o.itens.find(i => PV[i.id].modo === 'media' && Math.round(PV[i.id].media) === 90).id; document.body.appendChild(b); b.click(); b.remove(); }); await esp(300);
+  ok(/média de R\$\s*90 por dia, até 1 de dez/.test((await p.evaluate(() => document.querySelector('#sheet').innerText)).replace(/\u00a0/g, ' ')), 'a linha do Guia diz de onde vem o número');
   await guia(); await esp(300);
-  ok(/média de R\$\s*90 por dia, até 1 de dez/.test((await p.evaluate(() => document.querySelector('#sheet').innerText)).replace(/\u00a0/g, ' ')), 'o Guia diz de onde vem o número da linha');
   // descer no Guia: nem a sincronização nem encerrar uma linha levam de volta ao começo
   const pos = () => p.evaluate(() => { const x = document.querySelector('#sheet .sh-panel'), d = x.querySelector('details'); return {t:Math.round(x.scrollTop), max:x.scrollHeight - x.clientHeight, aberta:!!(d && d.open)}; });
   await p.evaluate(() => { const x = document.querySelector('#sheet .sh-panel'); x.querySelector('details').open = true; x.scrollTop = 420; }); const p0 = await pos();
@@ -710,7 +711,7 @@ async function viagemPrevisao(b) {
   const f = await ler();
   ok(f.v.roupa === 0 && Math.abs(f.fim - a.fim - 300) < 1, `encerrar uma linha que passou do planejado tira só ela da previsão (fim do mês seguinte ${Math.round(a.fim)} → ${Math.round(f.fim)})`);
   // reabrir: pergunta o valor, com a média ao lado
-  await p.click('#sheet .gi [data-a="fecharItem"][data-i="roupa"]'); await esp(300);
+  await p.click('#sheet .gi-toca[data-i="roupa"]'); await esp(300); await p.click('#sheet [data-a="fecharItem"][data-i="roupa"]'); await esp(300);
   const sh = (await p.evaluate(() => document.querySelector('#sheet').innerText)).replace(/\s+/g, ' ');
   ok(/Reabrir: Roupas/.test(sh) && /Pela média \(R\$\s*30 por dia\) \+ R\$\s*300/.test(sh) && /Usar a média \(R\$\s*300\)/.test(sh) && (await ler()).v.roupa === 0, 'reabrir pergunta quanto vai gastar e mostra a média (nada muda antes de salvar)');
   await p.selectOption('#sheet [name="q"]', 'total'); await p.fill('#sheet [name="v"]', '380'); await p.click('#sheet button[type="submit"]'); await esp(700);
@@ -722,7 +723,7 @@ async function viagemPrevisao(b) {
   await p.evaluate(() => { const b = document.createElement('button'); b.dataset.a = 'editObj'; b.dataset.id = 'ob-pv'; document.body.appendChild(b); b.click(); b.remove(); }); await esp(300);
   await p.click('#sheet form[data-f="obj"] button[type="submit"]'); await esp(600);
   const e = await ler(); ok(e.v.pass === 0 && e.v.roupa === 50, `editar o plano mantém as linhas encerradas e os valores postos (${e.v.pass}, ${e.v.roupa})`);
-  await guia(); await esp(300); await p.click('#sheet .gi [data-a="projItem"][data-i="roupa"]'); await esp(300); await p.click('#sheet [data-a="projItemMedia"]'); await esp(700);
+  await guia(); await esp(300); await p.click('#sheet .gi-toca[data-i="roupa"]'); await esp(300); await p.click('#sheet [data-a="projItem"][data-i="roupa"]'); await esp(300); await p.click('#sheet [data-a="projItemMedia"]'); await esp(700);
   ok((await ler()).v.roupa === 270, 'Usar a média volta para a média (30 por dia, menos os 30 de hoje)');
   ok(!erros.length, `previsão da viagem: sem erro na página${erros.length ? ' → ' + erros[0] : ''}`); await p.close();
 }
@@ -798,7 +799,8 @@ async function linhasViagem(b) {
   await p.click('#sheet .gi-toca[data-i="p1"] b'); await p.waitForTimeout(300);
   const f = await p.evaluate(() => document.querySelector('#sheet').innerText.replace(/\s+/g, ' '));
   ok(/Já saiu R\$\s*45/.test(f) && /Ainda pode R\$\s*555/.test(f) && /Almoço/.test(f), `tocar na linha mostra o que saiu nela e quanto ainda pode (${f.slice(0, 120)})`);
-  await p.selectOption('#sheet select[data-mv]', 'p2'); await p.waitForTimeout(600);
+  await p.click('#sheet [data-a=mvIni]'); await p.waitForTimeout(200); ok(await p.locator('#sheet [data-a=mvVai]').isDisabled(), 'trocar de item: sem nada marcado, não manda');
+  await p.click('#sheet [data-a=mvSel]'); await p.selectOption('#sheet select[data-mv]', 'p2'); await p.click('#sheet [data-a=mvVai]'); await p.waitForTimeout(700);
   const r = await p.evaluate(() => { const T = window.__T, o = T.S.objs.find(x => x.id === 'obj-praia'), TT = T.objTetos(o); return {item:T.S.lanc.find(y => y.desc === 'Almoço' && y.objId === 'obj-praia').objItem, p1:TT.p1.gasto, p2:TT.p2.gasto}; });
   ok(r.item === 'p2' && r.p1 === 0 && r.p2 === 45, 'trocar a linha do gasto na hora muda o "já saiu" de cada linha');
   await ir(p, '#extrato'); ok(/Praia: Almoço e janta fora/.test(await p.evaluate(() => document.querySelector('main').innerText)), 'Lançamentos mostram a linha da viagem de cada gasto');
@@ -815,7 +817,7 @@ async function linhasViagem(b) {
   await p.evaluate(() => { const b = document.createElement('button'); b.dataset.a = 'itemNovo'; b.dataset.id = 'obj-praia'; document.body.appendChild(b); b.click(); b.remove(); }); await p.waitForTimeout(300);
   await p.fill('#sheet input[name="cat"]', 'Farmácia'); await p.fill('#sheet input[name="v"]', '70'); await p.click('#sheet form[data-f="itemNovo"] button[type=submit]'); await p.waitForTimeout(800);
   const np = await p.evaluate(() => { const T = window.__T, o = T.S.objs.find(x => x.id === 'obj-praia'), TT = T.objTetos(o), it = o.itens.find(x => x.cat === 'Farmácia'), R = T.objResumo(o);
-    return {it:!!(it && it.naoPrevisto), g:it && TT[it.id].gasto, p2:Math.round(TT.p2.teto), p3:Math.round(TT.p3.teto), pode:R.pode, painel:(document.querySelector('#sheet .vg') || {}).innerText || ''}; });
+    return {it:!!(it && it.naoPrevisto), g:it && TT[it.id].gasto, p2:Math.round(TT.p2.teto), p3:Math.round(TT.p3.teto), pode:R.pode, painel:(document.querySelector('#sheet .sh-body') || {}).innerText || ''}; });
   // conta: p2 (300, já saiu 45) e p3 (400): faltavam 255 e 400; 70 sai proporcional → p2 −27, p3 −43
   ok(np.it && np.g === 70 && np.p2 === 273 && np.p3 === 357 && /Não previsto \(Farmácia\)/.test(np.painel), `item não previsto: os R$ 70 saem dos outros itens da conta, proporcional (complemento ${np.p2}, gasolina ${np.p3})`);
   // vale por data: o vale que ainda não caiu não paga a comida de antes dele; o que faltar sai da conta
@@ -872,14 +874,13 @@ async function chequeEspecial(b) {
   ok(Math.abs(r.lim.cq - 1000) < 1 && r.lim.cred > 0.5, `limite de R$ 1.000: o que passa vai no crédito (cheque ${Math.round(r.lim.cq)}, crédito ${Math.round(r.lim.cred)})`);
   // a tela Mês do mês com cheque especial abre e mostra, em cada linha, quanto fica na conta depois dela
   await p.evaluate(async () => { const T = window.__T; await T.saveCfg({cheque:{dias:10, limite:0}}); T.S.calMes = '2027-01'; location.hash = '#contas'; T.render(); }); await p.waitForTimeout(500);
-  const tm = await p.evaluate(() => { const bad = []; let conta = null, last = null, dia = null; const num = t => +t.replace(/[^\d,-]/g, '').replace(',', '.');
-    const fim = () => { if (dia && last != null && conta != null && Math.abs(last - conta) > 1) bad.push(`${dia}: ${last} ≠ ${conta}`); };
-    document.querySelectorAll('main .dayh, main .ri').forEach(el => { if (el.classList.contains('dayh')) { fim(); dia = el.children[0].innerText; conta = el.children[1] ? num(el.children[1].innerText) : null; last = null; }
-      else { const f = [...el.querySelectorAll('span.small.muted.num')].find(x => /^fica/.test(x.innerText)); if (f) last = num(f.innerText); } }); fim();
+  const tm = await p.evaluate(() => { const T = window.__T, num = t => +t.replace(/[^\d,-]/g, '').replace(',', '.'), sd = T.linhaMes('2027-01').saldoD, ult = {}, bad = [];
+    document.querySelectorAll('#listaMes .ln[data-dia]').forEach(el => { const f = el.querySelector('.fica'); if (f) ult[el.dataset.dia] = num(f.innerText.replace('−', '-')); });
+    Object.entries(ult).forEach(([d, v]) => { if (sd[d] == null || Math.abs(v - sd[d]) > 1) bad.push(`${d}: ${v} ≠ ${sd[d]}`); }); if (!Object.keys(ult).length) bad.push('sem linhas');
     const tx = document.querySelector('main').innerText; return {cq:/Cheque especial coberto/.test(tx), fica:(tx.match(/\nfica R\$/g) || []).length, neg:(tx.match(/\nfica -R\$/g) || []).length, bad}; });
   ok(tm.cq && tm.fica > 3, `Mês de jan/27 abre com o cheque especial e cada linha diz quanto fica (${tm.fica} linhas)`);
   ok(tm.neg === 0, `nenhuma linha fica negativa: o cheque especial vem antes dos pagamentos do dia (${tm.neg})`);
-  ok(!tm.bad.length, `a última linha de cada dia bate com o "conta ≈" do dia${tm.bad.length ? ' → ' + tm.bad.slice(0, 3).join('; ') : ''}`);
+  ok(!tm.bad.length, `a última linha de cada dia bate com o saldo do dia${tm.bad.length ? ' → ' + tm.bad.slice(0, 3).join('; ') : ''}`);
   ok(!erros.length, `cheque especial: sem erro na página${erros.length ? ' → ' + erros[0] : ''}`); await p.close();
 }
 
@@ -940,17 +941,17 @@ async function mudarMes(b) {
   const {p, erros} = await abrir(b, '2026-11-22');
   const val = () => p.evaluate(() => { const T = window.__T, f = T.S.fixos.find(x => x.id === 'rec-sal25'); return {nov:T.valorFixo(f, '2026-11'), dez:T.valorFixo(f, '2026-12'), jan:T.valorFixo(f, '2027-01')}; });
   await ir(p, '#contas');
-  ok(await p.locator('.ri[data-a="editFixoMes"][data-id="rec-sal25"]').count() === 1, 'mês atual: tocar na linha do salário abre o editor');
+  ok(await p.locator('#listaMes .ln[data-a="editFixoMes"][data-id="rec-sal25"]').count() === 1, 'mês atual: tocar na linha do salário abre o editor');
   await p.click('[data-a="calMes"][data-d="1"]'); await p.waitForTimeout(300);
-  const bt = p.locator('button[data-a="editFixoMes"][data-id="rec-sal25"][data-m="2026-12"]');
-  ok(await bt.count() === 1 && (await bt.innerText()).trim() === 'Mudar', 'dezembro: o salário tem o botão Mudar');
+  const bt = p.locator('#listaMes .ln[data-a="editFixoMes"][data-id="rec-sal25"][data-m="2026-12"]');
+  ok(await bt.count() === 1, 'dezembro: tocar na linha do salário abre a mudança');
   await bt.click(); await p.waitForTimeout(300);
-  ok(/Essa mudança vale/.test(await p.evaluate(() => document.querySelector('#sheet').innerText)), 'Mudar abre o editor com "só este mês" ou "daqui pra frente"');
+  ok(/Essa mudança vale/.test(await p.evaluate(() => document.querySelector('#sheet').innerText)), 'tocar abre o editor com "só este mês" ou "daqui pra frente"');
   await p.evaluate(() => { const fm = document.querySelector('#sheet form[data-f="fixo"]'); fm.valor.value = '3500'; fm.querySelector('input[name="escopo"][value="mes"]').checked = true; fm.dispatchEvent(new Event('change')); });
   await p.click('#sheet button[type="submit"]'); await p.waitForTimeout(400);
   const v = await val();
   ok(v.dez === 3500 && v.nov === 3000 && v.jan === 3000, `"só em dezembro" muda só dezembro (nov ${v.nov} · dez ${v.dez} · jan ${v.jan})`);
-  await p.click('button[data-a="editFixoMes"][data-id="fx-internet"][data-m="2026-12"]'); await p.waitForTimeout(300);
+  await p.click('#listaMes .ln[data-a="editFixoMes"][data-id="fx-internet"][data-m="2026-12"]'); await p.waitForTimeout(300);
   ok(await p.locator('#sheet [data-a="pagar"][data-id="fx-internet"][data-m="2026-12"]').count() === 1, 'no editor de um mês à frente ainda dá para marcar "Já paguei" adiantado');
   await p.keyboard.press('Escape'); await p.waitForTimeout(200);
   for (let i = 0; i < 2; i++) { await p.click('[data-a="calMes"][data-d="1"]'); await p.waitForTimeout(300); }
@@ -1214,8 +1215,9 @@ async function origemDosItens(b) {
   await p.evaluate(async () => { const T = window.__T, v = T.S.objs.find(x => x.id === 'obj-serra'), {id, ...x} = v; await T.put(T.COLS.objs, id, {...x, itens:x.itens.map(i => { const n = {...i}; delete n.rateio; return n; })}); await T.saveCfg({saldoVA:{v:50, d:T.hoje(), em:new Date().toISOString()}}); T.render(); }); await p.waitForTimeout(800);
   const r3 = await conf(); ok(okk(r3) && r3.falta > 1 && Math.abs(r3.auto - r3.falta) < 0.05 && r3.c.conta > 1, `vale que não alcança a data: ${Math.round(r3.falta)} passam para a conta em todas as telas`);
   await p.evaluate(() => { const b = document.createElement('button'); b.dataset.a = 'objGuia'; b.dataset.id = 'obj-serra'; document.body.appendChild(b); b.click(); b.remove(); }); await p.waitForTimeout(500);
-  ok(await p.locator('#vgOrig').count() === 1 && await p.locator('.gi-orig').count() >= 4 && /o vale não cobre/.test(await p.innerText('.gitens')), 'Guia: cada linha diz quanto sai de cada lugar e em que mês');
-  await p.click('#vgReco [data-a=faltaVale]'); await p.waitForTimeout(900);
+  ok(await p.locator('#vgOrig').count() === 1 && /o vale não cobre/.test(await p.innerText('#vgOrig')) && await p.evaluate(() => { const n = e => +e.textContent.replace(/\D/g, ''), so = L => L.reduce((a, e) => a + n(e), 0), G = [...document.querySelectorAll('#vgOrig .gor')]; return G.length > 1 && G.every(g => { const t = n(g.querySelector('.row .num')); return so([...g.querySelectorAll('.cxs .num')]) === t && so([...g.querySelectorAll('.ln .num')]) === t; }) && so(G.map(g => g.querySelector('.row .num'))) === n(document.querySelector('#vgOrig .lsh .num')); }), 'Guia › De onde: cada fonte soma os meses e os itens dela, e as fontes somam o total');
+  await p.click('#sheet .gi-toca'); await p.waitForTimeout(300); ok(await p.locator('#sheet .gi-orig').count() === 1, 'a linha do Guia diz de onde ela sai'); await p.click('#sheet .sh-body [data-a=objGuia]'); await p.waitForTimeout(400);
+  await p.click('#sheet #vgOrig [data-a=faltaVale]'); await p.waitForTimeout(900);
   const r4 = await conf(); ok(okk(r4) && !(r4.c.conta > 0.05) && Math.abs(r4.auto - r4.falta) < 0.05, 'o que o vale não cobre vai para o cartão quando a pessoa escolhe');
   ok(!erros.length, 'de onde sai cada item: sem erro na página ' + erros.join(' | ')); await p.close();
 }
@@ -1249,8 +1251,8 @@ async function quandoCadaItem(b) {
   ok(f0.L.find(y => y.i === 'p').m === '2027-03' && f0.L.find(y => y.i === 'h').d.join() === '2027-06-17', '"comprar em março" sai em março e "pagar na chegada" no primeiro dia');
   const abre = (a, i) => p.evaluate(([a, i]) => { const b = document.createElement('button'); b.dataset.a = a; b.dataset.o = 'obj-serra'; b.dataset.id = 'obj-serra'; if (i) b.dataset.i = i; document.body.appendChild(b); b.click(); b.remove(); }, [a, i]);
   await abre('objGuia'); await p.waitForTimeout(500);
-  const som = await p.evaluate(() => { const n = e => +e.innerText.replace(/[^\d]/g, ''), g = [...document.querySelectorAll('#vgQuando .vgq-g')]; return g.every(x => [...x.querySelectorAll('.ri .num')].reduce((a, e) => a + n(e), 0) === n(x.querySelector('.row .num'))) && g.reduce((a, x) => a + n(x.querySelector('.row .num')), 0) === n(document.querySelector('#vgQuando .dob-d > .row .num')); });
-  ok(som && /Falta marcar o dia/.test(await p.innerText('#vgQuando')), 'Guia: cada mês soma as linhas dele e o total soma os meses');
+  const som = await p.evaluate(() => { const n = e => +e.textContent.replace(/[^\d]/g, ''), g = [...document.querySelectorAll('#vgQuando .vgq-g')], t = x => n(x.querySelector('.lsh .num')); return g.length > 1 && g.every(x => [...x.querySelectorAll('.ln .lv .num')].reduce((a, e) => a + n(e), 0) === t(x)) && g.reduce((a, x) => a + t(x), 0) === n(document.querySelector('#vgQuando .vgq-t .num')); });
+  ok(som && /3 itens sem dia/.test(await p.innerText('#vgQuando')), 'Guia: cada mês soma as linhas dele e o total soma os meses');
   // dois dias, com o valor de cada um
   await p.click('#vgQuando [data-a=diaItem][data-i=r]'); await p.waitForTimeout(500); await p.click('[data-a=diaMais]');
   const põe = async (n, d, v) => { await p.locator('[data-dqd]').nth(n).fill(d); await p.locator('[data-dqv]').nth(n).fill(v); };
@@ -1415,23 +1417,25 @@ async function telasLimpas(b) {
   ok(hj.zero === 0 && !hj.baixo && !hj.repete && hj.prox <= 3, `Hoje: sem linhas de R$ 0, sem repetir o que está no Ano e no bolso, 3 próximos pagamentos (${hj.pal} palavras)`);
   ok(hj.soma === hj.pode, `Hoje: mesmo com partes fechadas, a lista continua somando o pode gastar (${hj.soma} × ${hj.pode})`);
   await ir(p, '#contas');
-  ok(await v('#contaMes .kc') && !(await v('#comprometido .kc')) && await v('#comprometido h2'), 'Mês: a conta do mês fica aberta; Já sai comprometido fica só no título');
-  await p.click('#comprometido > .sec2-h h2'); await p.waitForTimeout(200);
-  ok(await v('#comprometido .kc'), 'tocar no título abre a parte');
+  const CP = '#comprometido > :nth-child(2)', CT = '#comprometido > :first-child'; ok(await v('#contaMes .kc') && !(await v(CP)) && await v(CT), 'Mês: a conta do mês fica aberta; Já sai comprometido fica só no título');
+  await p.click(CT); await p.waitForTimeout(200);
+  ok(await v(CP), 'tocar no título abre a parte');
   await ir(p, '#inicio'); await ir(p, '#contas');
-  ok(await v('#comprometido .kc') && !(await v('#entradasMes > :not(.sec2-h)')), 'o que a pessoa abriu continua aberto ao voltar, e o resto continua fechado');
-  await p.click('#comprometido > .sec2-h h2'); await p.waitForTimeout(200); await p.evaluate(() => window.__T.render()); await p.waitForTimeout(300);
-  ok(!(await v('#comprometido .kc')), 'tocar de novo fecha');
+  ok(await v(CP) && !(await v('#entradasMes > :nth-child(2)')), 'o que a pessoa abriu continua aberto ao voltar, e o resto continua fechado');
+  await p.click(CT); await p.waitForTimeout(200); await p.evaluate(() => window.__T.render()); await p.waitForTimeout(300);
+  ok(!(await v(CP)), 'tocar de novo fecha');
   await ir(p, '#planos');
   const an = await p.evaluate(() => { const n = e => Math.round(+((e || {textContent:''}).textContent.replace(/[^\d]/g, ''))), g = document.querySelector('#anoGuardado'), k = g && [...g.querySelectorAll('.kc [data-k]')].map(e => +e.dataset.k).pop(); return {fora:g && !g.querySelector('.kc').checkVisibility(), v:n(g && g.querySelector('.dob-v')), k:Math.abs(Math.round(k)), conta:document.querySelector('#anoConta .kc').checkVisibility(), obj:[...document.querySelectorAll('.plano')].every(e => e.querySelector('.pbar').checkVisibility() && !e.querySelector('.pleg').checkVisibility())}; });
   ok(an.conta && an.fora && an.v === an.k, `Ano: "tirando tudo" aberto; O guardado fechado mostra o mesmo valor da conta de dentro (${an.v} × ${an.k})`);
   ok(an.obj, 'Ano: cada objetivo numa barra e uma linha; o resto em Ver mais');
   // Guia: itens abertos com o essencial; terminados, agenda e "de onde sai" no toque; abrir um detalhe não abre a linha
   const gd = await p.evaluate(async () => { const T = window.__T, o = T.S.objs.find(x => (x.itens || []).length > 1), its = o.itens.map((it, i) => i ? it : {...it, fechado:true}); o.itens = its; T.A.objGuia({dataset:{id:o.id}}); await new Promise(r => setTimeout(r, 500));
-    const g = document.querySelector('#sheet .gitens'), ab = [...g.children].filter(e => e.classList.contains('gi')), fim = g.querySelector('[data-dob=vgFim]'), s = ab[0].querySelector('summary'); s.click(); await new Promise(r => setTimeout(r, 200));
-    return {ab:ab.length, n:its.filter(i => !i.fechado).length, fim:!!fim && !fim.open && fim.querySelectorAll('.gi').length === its.length - ab.length, abriu:s.parentElement.open, mesma:!!document.querySelector('#sheet .gitens'), orig:!document.querySelector('#vgOrig .kc') || !document.querySelector('#vgOrig .kc').checkVisibility()}; });
-  ok(gd.ab === gd.n && gd.fim && gd.orig, `Guia: ${gd.ab} itens abertos à vista; os terminados e o "de onde sai" ficam no toque`);
-  ok(gd.abriu && gd.mesma, 'Guia: "Quando e de onde sai" abre ali mesmo, sem abrir a linha');
+    const g = document.querySelector('#sheet .gitens'), ab = [...g.querySelectorAll('.gi')].filter(e => !e.closest('[data-dob=vgFim]')), fim = g.querySelector('[data-dob=vgFim]'), pn = k => document.querySelector(`#sheet .gpn[data-p=${k}]`), vis = k => !!pn(k) && pn(k).checkVisibility(), n = e => +e.textContent.replace(/\D/g, '');
+    const so = [...g.querySelectorAll('.gig')].every(x => [...x.querySelectorAll('.ln .lv .num')].reduce((a, e) => a + n(e), 0) === n(x.querySelector('.lsh .num')));
+    const r0 = {ab:ab.length, n:its.filter(i => !i.fechado).length, fim:!!fim && !fim.open && fim.querySelectorAll('.gi').length === its.length - ab.length, so, so1:vis('itens') && !vis('dias') && !vis('onde')};
+    document.querySelector('#sheet [data-a=gAba][data-v=onde]').click(); r0.onde = vis('onde') && !vis('itens'); T.A.itemLancs({dataset:{o:o.id, i:its[1].id}}); await new Promise(r => setTimeout(r, 150)); document.querySelector('#sheet .sh-body [data-a=objGuia]').click(); await new Promise(r => setTimeout(r, 200)); r0.volta = vis('onde') && !vis('itens'); return r0; });
+  ok(gd.ab === gd.n && gd.fim && gd.so, `Guia: ${gd.ab} itens abertos à vista em grupos que somam; os terminados no toque`);
+  ok(gd.so1 && gd.onde && gd.volta, 'Guia: uma aba por vez (Itens, Dias, De onde, Mais), e ela continua ao ir e voltar de um item');
   await p.evaluate(() => window.__T.closeSheet());
   for (const h of ['#inicio', '#contas', '#planos']) for (const w of [360, 390]) { await p.setViewportSize({width:w, height:800}); await ir(p, h); const l = await p.evaluate(() => document.documentElement.scrollWidth - innerWidth); if (l > 1) ok(false, `${h} passa da largura em ${w}px (${l})`); }
   // tema escuro: o cartão da viagem é claro, então botões e links dele têm que continuar legíveis (contraste de 4,5 ou mais)
@@ -1457,10 +1461,10 @@ async function destaques(b) {
   await p.evaluate(() => { window.__T.S.calMes = null; location.hash = '#inicio'; }); await p.waitForTimeout(400);
   await p.evaluate(() => { location.hash = '#contas'; }); await p.waitForTimeout(700);
   await p.evaluate(() => { window.__T.S.contasAba = 'gastos'; window.__T.render(); }); await p.waitForTimeout(300);
-  const dq = await p.evaluate(() => (document.querySelector('#destaques') || {}).innerText || '');
+  const dq = await p.evaluate(() => ['#gastosMes', '#destaques'].map(q => (document.querySelector(q) || {}).innerText || '').join(' '));
   await p.evaluate(() => { window.__T.S.contasAba = 'contas'; window.__T.render(); }); await p.waitForTimeout(300);
   const m = await p.evaluate(() => ({c:(document.querySelector('#comprometido') || {}).innerText || '', e:(document.querySelector('#entradasMes') || {}).innerText || ''})); m.d = dq;
-  ok(/Destaques de dezembro/.test(m.d) && /mesmo período do mês passado/.test(m.d), 'Mês: destaques (comparando com o mesmo período do mês passado)');
+  ok(/Destaques de dezembro/.test(m.d) && /no mesmo período de novembro/.test(m.d), 'Mês › Gastos: compara com o mesmo período do mês passado, e os destaques');
   ok(/Já sai comprometido/.test(m.c) && /Contas fixas/.test(m.c), 'Mês: já sai comprometido (contas fixas, assinaturas, parcelas)');
   ok(/do esperado já entrou/.test(m.e), 'Mês: entradas, % do esperado que já entrou');
   const r = await p.evaluate(() => window.__T.ritmoObj ? window.__T.ritmoObj({alvo:'2027-12', movs:[{d:'2026-10-05', v:300}, {d:'2026-11-05', v:300}, {d:'2026-09-05', v:300}]}, 3600) : '');
@@ -1719,7 +1723,7 @@ async function lancExtras(b) {
   // várias compras para um cartão de uma vez
   await p.evaluate(async () => { const T = window.__T; for (const [d, v] of [['Sapato A', 41], ['Sapato B', 42]]) await T.criarLanc({tipo:'despesa', valor:v, desc:d, cat:'Compras', data:'2026-12-07', meio:'pix', nparc:1}); }); await p.waitForTimeout(400);
   await p.evaluate(() => { location.hash = '#extrato'; }); await p.waitForTimeout(500);
-  await p.click('[data-a=selIni]'); await p.waitForTimeout(300);
+  await p.click('[data-a=extMais]'); await p.click('[data-a=selIni]'); await p.waitForTimeout(300);
   for (const d of ['Sapato A', 'Sapato B']) { await p.evaluate(d => [...document.querySelectorAll('[data-a=selLanc]')].find(x => x.innerText.includes(d)).click(), d); await p.waitForTimeout(250); }
   await p.click('[data-a=selMandar]'); await p.waitForTimeout(800);
   const mv = await p.evaluate(() => { const T = window.__T, c = T.cartaoPrincipal(); return T.S.lanc.filter(l => /^Sapato/.test(l.desc)).map(l => l.cartaoId === c.id && l.meio === 'credito' && l.mes === T.mesFatura('2026-12-07', c)); });
@@ -1892,6 +1896,41 @@ async function controleCliente(b) {
   ok(![...dono.erros, ...cli.erros, ...erros].length, `controle de cliente: sem erro na página${[...dono.erros, ...cli.erros, ...erros][0] ? ' → ' + [...dono.erros, ...cli.erros, ...erros][0] : ''}`); await p.close();
 }
 
+// Lançamentos, Contas fixas, Guardado, Planejamento e Ajustes no desenho novo: tudo soma e tudo é alcançado
+async function telasMenu(b) {
+  const {p, erros} = await abrir(b, '2026-12-08', 6000, false);
+  await ir(p, '#extrato'); await p.click('main .mesnav [data-d="-1"]'); await p.waitForTimeout(300);
+  const ex = await p.evaluate(() => { const T = window.__T, S = T.S, n = t => Math.round(+String(t || '0').replace(/[^\d,]/g, '').replace(',', '.') * 100), D = [...document.querySelectorAll('.exd')], tot = {e:0, s:0};
+    const ok = D.every(d => { let e = 0, s = 0; d.querySelectorAll('.ln .lv .num').forEach(x => { if (x.textContent.trim()[0] === '+') e += n(x.textContent); else s += n(x.textContent); }); const h = [...d.querySelectorAll('.exv .num')].map(x => x.textContent), he = n(h.find(x => x[0] === '+')), hs = n(h.find(x => x[0] !== '+')); tot.e += e; tot.s += s; return e === he && s === hs; });
+    const rep = S.lanc.filter(l => T.noExtrato(l, S.mes) && l.cat === 'Repasse'), topo = [...document.querySelectorAll('.phd .num')].map(x => n(x.textContent)), re = q => Math.round(rep.filter(q).reduce((a, l) => a + +l.valor, 0) * 100);
+    return {ok, n:D.length, e:Math.abs(topo[0] - (tot.e - re(l => l.tipo === 'receita'))) <= 100, s:Math.abs(topo[1] - (tot.s - re(l => l.tipo !== 'receita'))) <= 100, prev:!!document.querySelector('[data-dob=extPrev]')}; });
+  ok(ex.ok && ex.n > 1 && ex.e && ex.s, `Lançamentos: cada dia soma as linhas dele, e os dias somam o Entrou e o Saiu do topo (${ex.n} grupos) ${JSON.stringify(ex)}`);
+  await p.click('[data-a=extF]'); await p.click('[data-a=fTipo][data-v=receita]'); await p.waitForTimeout(200);
+  ok(await p.evaluate(() => /Filtrar \(1\)/.test(document.querySelector('[data-a=extF]').textContent) && [...document.querySelectorAll('#ext-list .ln .lv .num')].every(x => x.textContent.trim()[0] === '+')), 'Lançamentos: o filtro mostra quantos estão ligados e só as entradas'); await p.click('[data-a=fTipo][data-v=""]'); await p.click('main .vmes'); await p.waitForTimeout(300);
+  await ir(p, '#fixos');
+  const fx = await p.evaluate(async () => { const n = t => Math.round(+String(t || '0').replace(/[^\d,]/g, '').replace(',', '.') * 100), so = (q, r) => [...document.querySelectorAll(q)].reduce((a, e) => a + n(e.textContent), 0), le = () => { const t = n((document.querySelector('#fxTot .big1') || {}).textContent), G = ['#fxFalta', '#fxFoi'].filter(q => document.querySelector(q)); return {t, ok:G.length > 0 && G.every(q => so(q + ' .ln .lv .num') === n(document.querySelector(q + ' .lsh .num').textContent)) && G.reduce((a, q) => a + n(document.querySelector(q + ' .lsh .num').textContent), 0) === t}; };
+    const c = le(); document.querySelector('[data-a=fxAba][data-v=rendas]').click(); await new Promise(r => setTimeout(r, 200)); const r = le(); document.querySelector('[data-a=fxAba][data-v=contas]').click(); await new Promise(r => setTimeout(r, 200)); return {c, r}; });
+  ok(fx.c.ok && fx.r.ok && fx.c.t > 0 && fx.r.t > 0, `Contas fixas: falta sair + já saíram = todo mês, nas contas e nas rendas ${JSON.stringify(fx)}`);
+  await ir(p, '#contas');
+  ok(await p.evaluate(t => Math.abs(+document.querySelector('a.ln[href="#fixos"] .num').textContent.replace(/\D/g, '') - t / 100) <= 1, fx.c.t), 'Mês e Contas fixas mostram o mesmo total de contas fixas');
+  await ir(p, '#guardado');
+  const gd = await p.evaluate(async () => { const n = e => +e.textContent.replace(/\D/g, ''), T = window.__T, r = []; const bs = [...document.querySelectorAll('.gdg button')].map(b => b.dataset.m); for (const m of bs.slice(0, 8)) { document.querySelector(`.gdg [data-m="${m}"]`).click(); await new Promise(z => setTimeout(z, 30)); const L = [...document.querySelectorAll('.gdd > div:not(.tt) .num')].reduce((a, e) => a + n(e), 0), t = n(document.querySelector('.gdd .tt .num')); r.push(L === t && Math.abs(t - T.guardadoMesAMes().out.find(x => x.m === m).total) <= 1); }
+    return {n:r.length, ok:r.every(Boolean), cx:document.querySelectorAll('#gdCx .ln').length, objs:T.S.objs.filter(o => o.status !== 'concluido').length}; });
+  ok(gd.n > 3 && gd.ok && gd.cx === gd.objs, `Guardado: em cada mês as caixinhas somam o fim do mês, e nenhuma caixinha some da lista (${gd.n} meses, ${gd.cx} × ${gd.objs})`);
+  await ir(p, '#planejamento');
+  const pl = await p.evaluate(() => { const n = q => +document.querySelector(q).textContent.replace(/\D/g, ''), so = q => [...document.querySelectorAll(q + ' input[data-pl]')].reduce((a, e) => a + +e.value, 0), k = document.querySelectorAll('input[data-pl]').length; return {t:n('#pl-tot'), d:n('#pl-td'), c:n('#pl-tc'), ok:Math.abs(so('#plDia') - n('#pl-td')) <= k && Math.abs(so('#plCom') - n('#pl-tc')) <= k}; });
+  ok(pl.ok && Math.abs(pl.t - pl.d - pl.c) <= 1, `Planejamento: as categorias somam o dia a dia e a comida, e os dois somam o total ${JSON.stringify(pl)}`);
+  // Ajustes: cada linha abre só o assunto dela; o botão de voltar do celular funciona
+  await ir(p, '#ajustes'); const subs = await p.evaluate(() => [...document.querySelectorAll('main a.ln')].map(a => a.getAttribute('href'))), ruins = [];
+  for (const h of subs) { await ir(p, h); if (!await p.evaluate(h => window.__T.S.view === 'ajustes' && !!document.querySelector('#aj-' + h.split('/')[1]) && document.querySelector('[id^="aj-"]').innerText.trim().length > 20 && document.querySelectorAll('main a.ln[href^="#ajustes/"]').length === 0, h)) ruins.push(h); }
+  await p.goBack(); await p.waitForTimeout(300);
+  ok(subs.length >= 6 && !ruins.length && ['conta', 'meta', 'categorias', 'cor', 'backup', 'dicas'].every(k => subs.includes('#ajustes/' + k)), `Ajustes: ${subs.length} assuntos, cada um na sua tela ${ruins.join(' ')}`);
+  await ir(p, '#ajustes/conta'); await p.fill('form[data-f=plano] [name=chequeDias]', '7'); await p.click('form[data-f=plano] button[type=submit]'); await p.waitForTimeout(500);
+  ok(await p.evaluate(() => { const c = window.__T.S.cfg.cheque || {}; return +c.dias === 7; }), 'Ajustes › Conta e cheque especial: salvar grava');
+  for (const w of [360, 375, 1200]) { await p.setViewportSize({width:w, height:800}); for (const h of ['#extrato', '#fixos', '#guardado', '#planejamento', '#ajustes']) { await ir(p, h); const l = await p.evaluate(() => document.documentElement.scrollWidth - innerWidth); if (l > 1) ok(false, `${h} passa da largura em ${w}px (${l})`); } }
+  ok(!erros.length, 'telas do menu: sem erro na página ' + erros.join(' | ')); await p.close();
+}
+
 // 13) Todas as telas abrem sem erro
 async function telas(b) {
   const {p, erros} = await abrir(b, '2026-11-22', 2500);
@@ -2006,6 +2045,7 @@ async function auditoriaDez(b) {
     secao('Controle de cliente e aviso de mês apertado'); await controleCliente(b);
     secao('Telas limpas: cada informação num lugar só, o detalhe no toque'); await telasLimpas(b);
     secao('Telas'); await telas(b);
+    secao('Telas do menu no desenho novo'); await telasMenu(b);
   } catch (e) { ok(false, 'o teste quebrou: ' + e.message); }
   await b.close();
   console.log(R.join('\n')); console.log(`\n${falhas ? `❌ ${falhas} falha(s)` : '✅ tudo certo'}`); process.exit(falhas ? 1 : 0);
